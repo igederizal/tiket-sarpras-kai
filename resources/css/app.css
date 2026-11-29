@@ -1,0 +1,449 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: 'Inter', 'Segoe UI', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-display: 'Poppins', 'Inter', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, monospace;
+
+    /* ─── Official KAI GSM Brand Colors ─── */
+    --color-kai-navy:        #2d2b70;
+    --color-kai-navy-deep:   #1d1b54;
+    --color-kai-navy-soft:   #3b398a;
+    --color-kai-orange:      #f26924;
+    --color-kai-orange-deep: #d95311;
+    --color-kai-orange-soft: #fef0e9;
+    --color-kai-mist:        #f4f5f9;
+    --color-kai-line:        #dcdbe8;
+    --color-kai-muted:       #6b6888;
+    --color-kai-ink:         #1b1a32;
+
+    /* Remap slate to KAI navy scale */
+    --color-slate-900: #1d1b54;
+    --color-slate-800: #262444;
+    --color-slate-700: #3a385c;
+    --color-slate-600: #514f73;
+    --color-slate-500: #6c6a8f;
+    --color-slate-400: #8d8ba9;
+    --color-slate-300: #b9b8ce;
+    --color-slate-200: #dedde8;
+    --color-slate-100: #f0eff5;
+    --color-slate-50:  #f8f8fb;
+
+    /* Remap orange to KAI orange scale */
+    --color-orange-700: #b84107;
+    --color-orange-600: #d95311;
+    --color-orange-500: #f26924;
+    --color-orange-400: #f78b54;
+    --color-orange-300: #faad85;
+    --color-orange-200: #fccfb6;
+    --color-orange-100: #fde8dc;
+    --color-orange-50:  #fef5f0;
+}
+
+/* ═══════════════════════════════════════════
+   BASE
+═══════════════════════════════════════════ */
+@layer base {
+    :root { color-scheme: light; }
+
+    body {
+        background-color: var(--color-kai-mist);
+        color: var(--color-kai-ink);
+        font-family: var(--font-sans);
+        font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3,
+    .kai-page-title,
+    .kai-section-title {
+        font-family: var(--font-display);
+    }
+
+    button, a, input, select, textarea {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+        outline: 2.5px solid rgba(242, 105, 36, 0.4);
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+}
+
+/* ═══════════════════════════════════════════
+   SIDEBAR NAV LINKS
+═══════════════════════════════════════════ */
+@layer components {
+
+    .kai-nav-link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-radius: 10px;
+        padding: 10px 12px;
+        color: #3c3a56;
+        font-size: 13px;
+        font-weight: 500;
+        transition: background-color 0.14s ease, color 0.14s ease;
+        width: 100%;
+        text-align: left;
+    }
+
+    .kai-nav-link:hover {
+        background: #f0eff8;
+        color: var(--color-kai-navy);
+    }
+
+    .kai-nav-link.is-active {
+        background: linear-gradient(to right, #fff3ec, #fff8f5);
+        color: #c24400;
+        font-weight: 600;
+        box-shadow: inset 3px 0 0 var(--color-kai-orange);
+    }
+
+    /* ─── Hero banner ─── */
+    .kai-hero {
+        position: relative;
+        overflow: hidden;
+        border-radius: 20px;
+        background:
+            radial-gradient(ellipse at 92% 20%, rgba(242, 105, 36, 0.5) 0%, transparent 50%),
+            radial-gradient(ellipse at 10% 85%, rgba(45, 43, 112, 0.9) 0%, transparent 55%),
+            linear-gradient(135deg, #1d1b54 0%, #2d2b70 55%, #252375 100%);
+        color: #fff;
+        box-shadow:
+            0 24px 50px -16px rgba(29, 27, 84, 0.55),
+            0 1px 2px rgba(29, 27, 84, 0.2);
+    }
+
+    .kai-hero::before {
+        content: '';
+        position: absolute;
+        top: -60px;
+        right: -60px;
+        width: 280px;
+        height: 280px;
+        border-radius: 50%;
+        border: 44px solid rgba(255,255,255,0.03);
+        pointer-events: none;
+    }
+
+    .kai-hero::after {
+        content: '';
+        position: absolute;
+        inset: auto 0 -60px 40%;
+        height: 180px;
+        background: radial-gradient(ellipse, rgba(242, 105, 36, 0.35), transparent 65%);
+        filter: blur(16px);
+        pointer-events: none;
+    }
+
+    /* ─── Eyebrow label ─── */
+    .kai-eyebrow {
+        font-size: 11px;
+        letter-spacing: 1.4px;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: var(--color-kai-orange);
+    }
+
+    /* ─── Cards ─── */
+    .kai-card {
+        border: 1px solid var(--color-kai-line);
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(37, 34, 113, 0.04), 0 2px 8px rgba(37, 34, 113, 0.03);
+    }
+
+    .kai-card, .kai-table-wrap {
+        color: var(--color-kai-ink);
+    }
+
+    /* ─── Page heading ─── */
+    .kai-page-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .kai-page-title {
+        color: var(--color-kai-navy);
+        font-size: clamp(20px, 2.2vw, 28px);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+
+    .kai-page-subtitle {
+        margin-top: 5px;
+        color: var(--color-kai-muted);
+        font-size: 13px;
+        line-height: 1.55;
+    }
+
+    .kai-section-title {
+        color: var(--color-kai-navy);
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }
+
+    /* ─── Stat cards ─── */
+    .kai-stat-card {
+        border: 1px solid var(--color-kai-line);
+        border-radius: 14px;
+        background: #fff;
+        padding: 18px 16px;
+        box-shadow: 0 1px 4px rgba(37, 34, 113, 0.04);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kai-stat-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(37, 34, 113, 0.09);
+    }
+
+    .kai-stat-card.accent {
+        border-color: #fccfb6;
+        background: linear-gradient(135deg, #fff, #fff8f4);
+    }
+
+    /* ─── Tables ─── */
+    .kai-table-wrap {
+        overflow: hidden;
+        border: 1px solid var(--color-kai-line);
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(37, 34, 113, 0.04), 0 2px 8px rgba(37, 34, 113, 0.03);
+    }
+
+    .kai-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        text-align: left;
+        font-size: 13px;
+    }
+
+    .kai-table thead th {
+        background: #f7f6fb;
+        color: #55527a;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        padding: 11px 16px;
+        text-transform: uppercase;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--color-kai-line);
+    }
+
+    .kai-table tbody td {
+        border-top: 1px solid #efeeF7;
+        padding: 13px 16px;
+        vertical-align: middle;
+    }
+
+    .kai-table tbody tr {
+        transition: background-color 0.12s ease;
+    }
+
+    .kai-table tbody tr:hover {
+        background: #fbfaff;
+    }
+
+    /* ─── Form fields ─── */
+    .kai-field {
+        width: 100%;
+        border: 1px solid #d4d2e8;
+        border-radius: 9px;
+        background: #fff;
+        padding: 10px 12px;
+        color: var(--color-kai-ink);
+        font-size: 13px;
+        font-family: var(--font-sans);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kai-field::placeholder {
+        color: #9896b4;
+    }
+
+    .kai-field:focus {
+        border-color: var(--color-kai-orange);
+        box-shadow: 0 0 0 3px rgba(242, 105, 36, 0.12);
+        outline: none;
+    }
+
+    .kai-label {
+        display: block;
+        margin-bottom: 6px;
+        color: #3a3869;
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.01em;
+    }
+
+    /* ─── Icon box ─── */
+    .kai-icon-box {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        flex: none;
+        place-items: center;
+        border-radius: 12px;
+        background: var(--color-kai-orange-soft);
+        color: var(--color-kai-orange-deep);
+    }
+
+    .kai-icon-box-navy {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        flex: none;
+        place-items: center;
+        border-radius: 12px;
+        background: rgba(45, 43, 112, 0.08);
+        color: var(--color-kai-navy);
+    }
+
+    /* ─── Divider heading ─── */
+    .kai-divider-heading {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--color-kai-muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .kai-divider-heading::after {
+        height: 1px;
+        flex: 1;
+        background: var(--color-kai-line);
+        content: '';
+    }
+
+    /* ─── Buttons ─── */
+    .kai-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border-radius: 10px;
+        padding: 9px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: var(--font-sans);
+        transition: background-color 0.18s, color 0.18s, transform 0.15s, box-shadow 0.18s;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .kai-btn:active { transform: translateY(1px); }
+
+    .kai-btn-primary {
+        background: var(--color-kai-orange);
+        color: #fff;
+        font-weight: 700;
+        box-shadow: 0 2px 8px rgba(242, 105, 36, 0.25);
+    }
+
+    .kai-btn-primary:hover {
+        background: var(--color-kai-orange-deep);
+        box-shadow: 0 6px 16px rgba(242, 105, 36, 0.4);
+    }
+
+    .kai-btn-dark {
+        background: var(--color-kai-navy);
+        color: #fff;
+        font-weight: 700;
+        box-shadow: 0 2px 8px rgba(45, 43, 112, 0.2);
+    }
+
+    .kai-btn-dark:hover {
+        background: var(--color-kai-navy-soft);
+        box-shadow: 0 6px 16px rgba(45, 43, 112, 0.35);
+    }
+
+    .kai-btn-ghost {
+        border: 1px solid var(--color-kai-line);
+        background: #fff;
+        color: var(--color-kai-navy);
+    }
+
+    .kai-btn-ghost:hover {
+        border-color: var(--color-kai-orange);
+        color: var(--color-kai-orange);
+        background: #fff8f4;
+    }
+
+    .kai-btn-outline {
+        border: 1.5px solid var(--color-kai-navy);
+        background: transparent;
+        color: var(--color-kai-navy);
+    }
+
+    .kai-btn-outline:hover {
+        background: var(--color-kai-navy);
+        color: #fff;
+    }
+
+    /* ─── Status dot ─── */
+    .kai-status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        display: inline-block;
+    }
+
+    /* ─── Badge / pill ─── */
+    .kai-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+    }
+
+    /* ─── Page breadcrumb strip ─── */
+    .kai-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--color-kai-muted);
+        margin-bottom: 20px;
+    }
+
+    .kai-breadcrumb a { color: var(--color-kai-navy); font-weight: 500; }
+    .kai-breadcrumb a:hover { text-decoration: underline; }
+    .kai-breadcrumb-sep { opacity: 0.4; }
+}
+
+@media (max-width: 640px) {
+    .kai-page-head {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+    .kai-table thead th,
+    .kai-table tbody td {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+}

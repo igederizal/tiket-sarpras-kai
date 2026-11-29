@@ -1,0 +1,419 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\InspeksiController;
+use App\Models\AsetSarpras;
+use App\Models\KategoriSarpras;
+use App\Models\Ticket;
+use App\Models\UnitKerja;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class TicketFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function unit(string $kode = 'DEPO-LOK'): UnitKerja
+    {
+        return UnitKerja::query()->create([
+            'kode_unit' => $kode,
+            'nama_unit' => 'Depo Lokomotif '.$kode,
+            'wilayah_daop' => 'Daop 1 Jakarta',
+            'tipe_unit' => 'depo_sarana',
+        ]);
+    }
+
+    private function user(string $nipp, string $role, UnitKerja $unit, string $password = 'rahasia123'): User
+    {
+        return User::query()->create([
+            'nipp' => $nipp,
+            'nama_lengkap' => 'Petugas '.$nipp,
+            'email' => $nipp.'@kai.test',
+            'no_hp' => '0812000000',
+            'password' => Hash::make($password),
+            'role' => $role,
+            'spesialisasi_tka' => $role === 'tka' ? 'Mekanik' : null,
+            'unit_kerja_id' => $unit->id,
+            'is_active' => true,
+        ]);
+    }
+
+    private function asset(UnitKerja $unit, string $kode = 'CC206-13-01'): AsetSarpras
+    {
+        $kategori = KategoriSarpras::query()->firstOrCreate(
+            ['kode_kategori' => 'LOK'],
+            ['nama_kategori' => 'Lokomotif', 'kelompok_aset' => 'sarana', 'deskripsi' => 'Lokomotif diesel.']
+        );
+
+        return AsetSarpras::query()->create([
+            'kode_sarpras' => $kode,
+            'nama_aset' => 'Lokomotif '.$kode,
+            'kategori_id' => $kategori->id,
+            'unit_induk_id' => $unit->id,
+            'kode_rangkaian' => 'CC206-13',
+            'spesifikasi_singkat' => 'Diesel elektrik 1500 HP',
+            'jadwal_perawatan_berikutnya' => now()->addMonth()->toDateString(),
+            'status_kondisi' => 'bagus',
+            'qr_token' => (string) Str::uuid(),
+        ]);
+    }
+
+    public function test_ticket_list_displays_unit_and_sla_for_active_and_completed_tickets(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $this->actingAs($tka)->post('/tiket', [
+            'aset_id' => $asset->kode_sarpras,
+            'judul_keluhan' => 'Rem bermasalah',
+            'deskripsi_temuan' => 'Perlu diperiksa.',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'medium',
+            'dampak_operasi' => 'normal',
+        ])->assertRedirect();
+
+        $ticket = Ticket::query()->firstOrFail();
+        $ticket->forceFill(['batas_sla' => now()->subHour()])->save();
+
+        $this->get('/tiket')->assertOk()->assertSee('Rem bermasalah')->assertSee($unit->nama_unit)->assertSee('SLA Lewat');
+
+        $ticket->forceFill(['batas_sla' => now()->addHour()])->save();
+        $this->get('/tiket')->assertOk()->assertDontSee('SLA Lewat');
+
+        $ticket->forceFill(['batas_sla' => null])->save();
+        $this->get('/tiket')->assertOk()->assertDontSee('SLA Lewat');
+
+        $ticket->forceFill(['status_tiket' => 'closed', 'batas_sla' => now()->subHour(), 'waktu_closed' => now()->subHours(2)])->save();
+        $this->get('/tiket?status=selesai')->assertOk()->assertDontSee('SLA Lewat');
+
+        $ticket->forceFill(['waktu_closed' => now()])->save();
+        $this->get('/tiket?status=selesai')->assertOk()->assertSee('SLA Lewat');
+    }
+
+    public function test_only_technicians_can_access_and_create_tickets(): void
+    {
+        $unit = $this->unit();
+        $technician = $this->user('20001', 'tka', $unit);
+        $admin = $this->user('10001', 'admin', $unit);
+        $management = $this->user('30001', 'manajemen', $unit);
+
+        $this->actingAs($technician)->get('/tiket/baru')->assertOk()->assertSee('Ambil Foto dari Kamera')->assertSee('capture="environment"', false);
+
+        foreach ([$admin, $management] as $user) {
+            $this->actingAs($user)->get('/tiket/baru')->assertForbidden();
+            $this->post('/tiket', [])->assertForbidden();
+            $this->get('/tiket')->assertOk()->assertDontSee('Buat Tiket Baru');
+        }
+    }
+
+    public function test_ticket_details_show_only_valid_transitions_for_each_role(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $management = $this->user('30001', 'manajemen', $unit);
+        $asset = $this->asset($unit);
+        $this->actingAs($tka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Periksa rem', 'deskripsi_temuan' => 'Perlu pemeriksaan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'dampak_operasi' => 'normal']);
+        $ticket = Ticket::query()->firstOrFail();
+
+        $this->get("/tiket/{$ticket->id}")->assertOk()->assertSee('Langkah berikutnya')->assertSee('value="in_progress"', false)->assertDontSee('value="resolved"', false);
+        $ticket->forceFill(['status_tiket' => 'open'])->save();
+        $this->actingAs($management)->get("/tiket/{$ticket->id}")->assertOk()->assertDontSee('Simpan status')->assertSee('Tidak ada perubahan status');
+
+        $ticket->forceFill(['status_tiket' => 'resolved', 'waktu_resolved' => now()])->save();
+        $this->get("/tiket/{$ticket->id}")->assertOk()->assertSee('value="closed"', false)->assertSee('value="in_progress"', false)->assertSee('Selesai dikerjakan (resolved)')->assertSee('Diverifikasi / ditutup');
+    }
+
+    public function test_login_uses_nipp_instead_of_email(): void
+    {
+        $unit = $this->unit();
+        $user = $this->user('20001', 'tka', $unit);
+
+        $this->post('/login', ['nipp' => '20001', 'password' => 'salah'])->assertSessionHasErrors('nipp');
+        $this->post('/login', ['nipp' => '20001', 'password' => 'rahasia123'])->assertRedirect('/');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_inactive_user_cannot_login(): void
+    {
+        $unit = $this->unit();
+        $user = $this->user('20002', 'tka', $unit);
+        $user->forceFill(['is_active' => false])->save();
+
+        $this->post('/login', ['nipp' => '20002', 'password' => 'rahasia123'])->assertSessionHasErrors('nipp');
+        $this->assertGuest();
+    }
+
+    public function test_tka_creates_ticket_and_tidak_laik_marks_asset(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $this->actingAs($tka)->post('/tiket', [
+            'aset_id' => $asset->kode_sarpras,
+            'judul_keluhan' => 'Rem blong',
+            'deskripsi_temuan' => 'Tekanan rem turun drastis.',
+            'lokasi_temuan' => 'Jalur 3',
+            'urgensi' => 'critical',
+            'dampak_operasi' => 'tidak_laik_operasi',
+        ])->assertRedirect();
+
+        $ticket = Ticket::query()->firstOrFail();
+
+        $this->assertMatchesRegularExpression('/^TKT-\d{8}-\d{4}$/', $ticket->nomor_tiket);
+        $this->assertSame('assigned', $ticket->status_tiket);
+        $this->assertSame($tka->id, $ticket->teknisi_id);
+        $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
+        $this->assertDatabaseHas('ticket_logs', ['ticket_id' => $ticket->id, 'status_sesudah' => 'assigned']);
+    }
+
+    public function test_duplicate_check_returns_active_ticket(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $this->actingAs($tka)->post('/tiket', [
+            'aset_id' => $asset->kode_sarpras,
+            'judul_keluhan' => 'Temuan pertama',
+            'deskripsi_temuan' => 'Deteksi awal.',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'medium',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $ticket = Ticket::query()->firstOrFail();
+
+        $this->actingAs($tka)
+            ->getJson('/api/tiket/cek-aktif?kode_sarpras='.$asset->kode_sarpras)
+            ->assertOk()
+            ->assertJsonPath('duplikat', true)
+            ->assertJsonPath('ticket.nomor_tiket', $ticket->nomor_tiket);
+    }
+
+    public function test_duplicate_ticket_requires_server_side_confirmation(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+        $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Temuan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'dampak_operasi' => 'normal'];
+
+        $this->actingAs($tka)->post('/tiket', $data)->assertRedirect();
+        $this->post('/tiket', $data)->assertSessionHasErrors('konfirmasi_duplikat');
+        $this->assertDatabaseCount('tickets', 1);
+        $this->post('/tiket', [...$data, 'konfirmasi_duplikat' => '1'])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('tickets', 2);
+    }
+
+    public function test_inspection_requires_all_items_and_explanation_for_defects(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+        $data = ['aset_id' => $asset->kode_sarpras, 'shift' => 'pagi', 'hasil' => ['baik']];
+
+        $this->actingAs($tka)->post('/inspeksi', $data)->assertSessionHasErrors('hasil');
+        $data['hasil'] = array_fill(0, count(InspeksiController::CHECKLIST), 'baik');
+        $data['hasil'][0] = 'tidak_laik';
+        $this->post('/inspeksi', $data)->assertSessionHasErrors('keterangan.0');
+        $this->assertDatabaseCount('inspeksi_rutin', 0);
+    }
+
+    public function test_inspection_does_not_mark_an_asset_with_an_active_ticket_as_good(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+        $this->actingAs($tka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'dampak_operasi' => 'tidak_laik_operasi']);
+        $this->post('/inspeksi', ['aset_id' => $asset->kode_sarpras, 'shift' => 'pagi', 'hasil' => array_fill(0, count(InspeksiController::CHECKLIST), 'baik')])->assertSessionHasNoErrors();
+        $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
+    }
+
+    public function test_admin_ticket_list_is_limited_to_its_unit(): void
+    {
+        $unit = $this->unit();
+        $other = $this->unit('OTHER');
+        $admin = $this->user('10001', 'admin', $unit);
+        $otherTka = $this->user('20002', 'tka', $other);
+        $asset = $this->asset($other);
+        $this->actingAs($otherTka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Rahasia unit lain', 'deskripsi_temuan' => 'Temuan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'dampak_operasi' => 'normal']);
+
+        $this->actingAs($admin)->get('/tiket')->assertOk()->assertDontSee('Rahasia unit lain');
+    }
+
+    public function test_closing_one_ticket_does_not_mark_asset_good_when_another_is_active(): void
+    {
+        $unit = $this->unit();
+        $admin = $this->user('10001', 'admin', $unit);
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+        $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'dampak_operasi' => 'tidak_laik_operasi'];
+        $this->actingAs($tka)->post('/tiket', $data);
+        $first = Ticket::query()->firstOrFail();
+        $this->post('/tiket', [...$data, 'konfirmasi_duplikat' => '1']);
+        $this->patch("/tiket/{$first->id}/status", ['status_tiket' => 'in_progress']);
+        $this->patch("/tiket/{$first->id}/status", ['status_tiket' => 'resolved']);
+        $this->actingAs($admin)->patch("/tiket/{$first->id}/status", ['status_tiket' => 'closed'])->assertSessionHasNoErrors();
+
+        $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
+    }
+
+    public function test_status_flow_resolved_then_closed_resets_asset(): void
+    {
+        $unit = $this->unit();
+        $admin = $this->user('10001', 'admin', $unit);
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $this->actingAs($tka)->post('/tiket', [
+            'aset_id' => $asset->kode_sarpras,
+            'judul_keluhan' => 'Oli bocor',
+            'deskripsi_temuan' => 'Kebocoran minor.',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'medium',
+            'dampak_operasi' => 'tidak_laik_operasi',
+        ]);
+
+        $ticket = Ticket::query()->firstOrFail();
+        $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
+
+        $this->actingAs($tka)->patch("/tiket/{$ticket->id}/status", [
+            'status_tiket' => 'in_progress',
+            'catatan' => 'Mulai kerja',
+        ])->assertRedirect();
+
+        $this->actingAs($tka)->patch("/tiket/{$ticket->id}/status", [
+            'status_tiket' => 'resolved',
+            'catatan' => 'Oli diganti',
+        ])->assertRedirect();
+
+        $this->actingAs($admin)->patch("/tiket/{$ticket->id}/status", [
+            'status_tiket' => 'closed',
+            'catatan' => 'Verifikasi selesai',
+        ])->assertRedirect();
+
+        $this->assertSame('closed', $ticket->refresh()->status_tiket);
+        $this->assertSame('bagus', $asset->refresh()->status_kondisi);
+        $this->assertSame(4, $ticket->logs()->count());
+    }
+
+    public function test_handover_between_tka(): void
+    {
+        $unit = $this->unit();
+        $tkaA = $this->user('20001', 'tka', $unit);
+        $tkaB = $this->user('20002', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $this->actingAs($tkaA)->post('/tiket', [
+            'aset_id' => $asset->kode_sarpras,
+            'judul_keluhan' => 'Kerusakan kompresor',
+            'deskripsi_temuan' => 'Kompresor berisik.',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'high',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $ticket = Ticket::query()->firstOrFail();
+        $this->actingAs($tkaA)->patch("/tiket/{$ticket->id}/status", ['status_tiket' => 'in_progress']);
+
+        $this->actingAs($tkaA)->post("/tiket/{$ticket->id}/handover", [
+            'ke_teknisi_id' => $tkaB->id,
+            'progres_terakhir' => 'Bongkar casing kompresor',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('ticket_handovers', [
+            'ticket_id' => $ticket->id,
+            'ke_teknisi_id' => $tkaB->id,
+            'status_handover' => 'menunggu_terima',
+        ]);
+
+        $this->actingAs($tkaB)->post("/tiket/{$ticket->id}/handover/terima")->assertRedirect();
+
+        $this->assertSame($tkaB->id, $ticket->refresh()->teknisi_id);
+        $this->assertDatabaseHas('ticket_handovers', ['ticket_id' => $ticket->id, 'status_handover' => 'diterima']);
+    }
+
+    public function test_inspeksi_rutin_creates_ticket_on_cacat(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $hasil = [];
+        $checklist = InspeksiController::CHECKLIST;
+
+        foreach ($checklist as $index => $item) {
+            $hasil[$index] = $index === 1 ? 'tidak_laik' : 'baik';
+        }
+
+        $this->actingAs($tka)->post('/inspeksi', [
+            'aset_id' => $asset->kode_sarpras,
+            'shift' => 'pagi',
+            'lokasi' => 'Depo Lokomotif',
+            'hasil' => $hasil,
+            'keterangan' => [1 => 'Roda retak'],
+        ])->assertRedirect();
+
+        $this->assertDatabaseCount('inspeksi_rutin', 1);
+        $this->assertDatabaseCount('inspeksi_detail', count($checklist));
+
+        $ticket = Ticket::query()->where('sumber_tiket', 'inspeksi_rutin')->firstOrFail();
+        $this->assertSame('critical', $ticket->urgensi);
+        $this->assertSame('tidak_laik_operasi', $ticket->dampak_operasi);
+        $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
+        $this->assertDatabaseHas('inspeksi_detail', ['ticket_id' => $ticket->id, 'hasil' => 'tidak_laik']);
+    }
+
+    public function test_manajemen_cannot_write_and_tka_cannot_see_other_unit_ticket(): void
+    {
+        $unitA = $this->unit('DEPO-A');
+        $unitB = $this->unit('DEPO-B');
+        $tkaA = $this->user('20001', 'tka', $unitA);
+        $tkaB = $this->user('20002', 'tka', $unitB);
+        $assetA = $this->asset($unitA, 'CC206-13-01');
+
+        $this->actingAs($tkaA)->post('/tiket', [
+            'aset_id' => $assetA->kode_sarpras,
+            'judul_keluhan' => 'Temuan unit A',
+            'deskripsi_temuan' => 'Deskripsi.',
+            'lokasi_temuan' => 'Depo A',
+            'urgensi' => 'medium',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $ticket = Ticket::query()->firstOrFail();
+
+        $this->actingAs($tkaB)->get("/tiket/{$ticket->id}")->assertForbidden();
+        $this->actingAs($tkaB)->patch("/tiket/{$ticket->id}/status", ['status_tiket' => 'in_progress'])->assertForbidden();
+
+        $this->actingAs($tkaB)->post('/tiket', [
+            'aset_id' => $assetA->kode_sarpras,
+            'judul_keluhan' => 'Silang unit',
+            'deskripsi_temuan' => 'Coba akses.',
+            'lokasi_temuan' => 'Depo A',
+            'urgensi' => 'low',
+            'dampak_operasi' => 'normal',
+        ])->assertNotFound();
+    }
+
+    public function test_public_qr_page_works_without_login(): void
+    {
+        $unit = $this->unit();
+        $asset = $this->asset($unit);
+
+        $this->get('/scan/'.$asset->qr_token)->assertOk()->assertSee($asset->kode_sarpras);
+    }
+
+    public function test_qr_svg_route_renders(): void
+    {
+        $unit = $this->unit();
+        $asset = $this->asset($unit);
+
+        $this->get('/qr/'.$asset->qr_token.'.svg')->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+    }
+}
