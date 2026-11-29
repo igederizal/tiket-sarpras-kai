@@ -365,12 +365,11 @@ class TicketController extends Controller
             return (int) $ticket->teknisi_id === $user->id;
         }
 
-        return $user->role === 'admin';
+        return false;
     }
 
     private function canClose(User $user, Ticket $ticket): bool
     {
-        return $user->role === 'admin'
-            || ($user->role === 'tka' && (int) $ticket->teknisi_id === (int) $user->id);
+        return $user->role === 'tka' && (int) $ticket->teknisi_id === (int) $user->id;
     }
 }

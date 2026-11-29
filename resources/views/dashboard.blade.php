@@ -69,6 +69,16 @@
         </section>
     @endif
 
+    @if ($user->role === 'dc')
+        <section class="kai-card p-5">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-slate-600">Ringkasan Temuan Hari Ini</h2>
+            <p class="mt-2 text-sm text-slate-700">
+                Temuan: <strong>{{ $dailyFindingCount }}</strong> · Tiket terbentuk: <strong>{{ $dailyTicketCount }}</strong>
+            </p>
+        </section>
+    @endif
+
+    @if ($user->role !== 'dc')
     <section class="kai-card overflow-hidden">
         <header class="flex items-center justify-between border-b border-kai-line bg-slate-50/70 px-5 py-4">
             <h2 class="kai-section-title text-base font-bold text-kai-navy">Tiket Aktif</h2>
@@ -120,5 +130,6 @@
             </div>
         </div>
     </section>
+    @endif
 </div>
 @endsection

@@ -73,4 +73,26 @@ class UserRolesTest extends TestCase
             $this->assertTrue($user->refresh()->must_change_password);
         }
     }
+
+    public function test_admin_management_and_dc_cannot_access_ticket_pages(): void
+    {
+        $unit = UnitKerja::factory()->create();
+
+        foreach (['admin', 'management', 'dc'] as $role) {
+            $user = User::factory()->create(['role' => $role, 'unit_kerja_id' => $unit->id]);
+            $this->actingAs($user)->get(route('tickets.index'))->assertForbidden();
+        }
+    }
+
+    public function test_admin_cannot_access_daily_check_and_reports_while_management_can_view_reports(): void
+    {
+        $unit = UnitKerja::factory()->create();
+        $admin = User::factory()->create(['role' => 'admin', 'unit_kerja_id' => $unit->id]);
+        $management = User::factory()->create(['role' => 'management', 'unit_kerja_id' => $unit->id]);
+
+        $this->actingAs($admin)->get(route('daily-checks.index'))->assertForbidden();
+        $this->actingAs($admin)->get(route('daily-checks.rekap'))->assertForbidden();
+        $this->actingAs($admin)->get(route('reports.index'))->assertForbidden();
+        $this->actingAs($management)->get(route('reports.index'))->assertOk();
+    }
 }

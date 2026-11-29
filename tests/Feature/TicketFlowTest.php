@@ -87,7 +87,7 @@ class TicketFlowTest extends TestCase
             $this->assertSame($urgency, $ticket->urgensi);
             $this->assertSame(now()->addHours($hours)->format('Y-m-d H:i:s'), $ticket->batas_sla->format('Y-m-d H:i:s'));
         }
-        $this->get('/tiket/baru')->assertOk()->assertDontSee('name="urgensi"', false)->assertSee('Urgensi otomatis');
+        $this->actingAs($tka)->get('/tiket/baru')->assertOk()->assertDontSee('name="urgensi"', false)->assertSee('Urgensi otomatis');
     }
 
     public function test_status_transitions_require_owner_and_closing_evidence(): void
@@ -162,7 +162,7 @@ class TicketFlowTest extends TestCase
         foreach ([$admin, $management] as $user) {
             $this->actingAs($user)->get('/tiket/baru')->assertForbidden();
             $this->post('/tiket', [])->assertForbidden();
-            $this->get('/tiket')->assertOk()->assertDontSee('Buat Tiket Baru');
+            $this->get('/tiket')->assertForbidden();
         }
     }
 
@@ -177,7 +177,7 @@ class TicketFlowTest extends TestCase
 
         $this->get("/tiket/{$ticket->id}")->assertOk()->assertSee('Langkah berikutnya')->assertSee('value="on_progress"', false)->assertSee('value="closed"', false)->assertDontSee('value="pending"', false);
         $ticket->forceFill(['status_tiket' => 'open'])->save();
-        $this->actingAs($management)->get("/tiket/{$ticket->id}")->assertOk()->assertDontSee('Simpan status')->assertSee('Tidak ada perubahan status');
+        $this->actingAs($management)->get("/tiket/{$ticket->id}")->assertForbidden();
 
         $ticket->forceFill(['status_tiket' => 'closed', 'waktu_closed' => now()])->save();
         $this->actingAs($tka)->get("/tiket/{$ticket->id}")->assertOk()->assertDontSee('Simpan status')->assertSee('Ditutup');
@@ -293,18 +293,17 @@ class TicketFlowTest extends TestCase
     {
         $unit = $this->unit();
         $other = $this->unit('OTHER');
-        $admin = $this->user('10001', 'admin', $unit);
+        $kupt = $this->user('40001', 'kupt', $unit);
         $otherTka = $this->user('20002', 'tka', $other);
         $asset = $this->asset($other);
         $this->actingAs($otherTka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Rahasia unit lain', 'deskripsi_temuan' => 'Temuan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'dampak_operasi' => 'normal']);
 
-        $this->actingAs($admin)->get('/tiket')->assertOk()->assertSee('Rahasia unit lain');
+        $this->actingAs($kupt)->get('/tiket')->assertOk()->assertDontSee('Rahasia unit lain');
     }
 
     public function test_closing_one_ticket_does_not_mark_asset_good_when_another_is_active(): void
     {
         $unit = $this->unit();
-        $admin = $this->user('10001', 'admin', $unit);
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
         $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'dampak_operasi' => 'tidak_laik_operasi'];
@@ -312,7 +311,7 @@ class TicketFlowTest extends TestCase
         $first = Ticket::query()->firstOrFail();
         $this->post('/tiket', [...$data, 'konfirmasi_duplikat' => '1']);
         Storage::fake('public');
-        $this->actingAs($admin)->patch("/tiket/{$first->id}/status", ['status_tiket' => 'closed', 'catatan' => 'Selesai', 'foto_akhir' => UploadedFile::fake()->image('akhir.jpg')])->assertSessionHasNoErrors();
+        $this->actingAs($tka)->patch("/tiket/{$first->id}/status", ['status_tiket' => 'closed', 'catatan' => 'Selesai', 'foto_akhir' => UploadedFile::fake()->image('akhir.jpg')])->assertSessionHasNoErrors();
 
         $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
     }

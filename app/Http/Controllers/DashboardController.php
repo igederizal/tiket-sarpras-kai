@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AsetSarpras;
 use App\Models\DailyCheck;
+use App\Models\DailyCheckItem;
+use App\Models\KeretaApi;
 use App\Models\Ticket;
+use App\Models\UnitKerja;
 use App\Models\User;
 use App\Services\AnalyticsService;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +28,17 @@ class DashboardController extends Controller
             return $this->executive($request);
         }
 
+        if ($user->role === 'admin') {
+            return view('dashboard-admin', [
+                'user' => $user,
+                'roleCounts' => User::query()->selectRaw('role, COUNT(*) as total')->groupBy('role')->pluck('total', 'role'),
+                'unitCount' => UnitKerja::query()->count(),
+                'trainCount' => KeretaApi::query()->count(),
+                'assetCount' => AsetSarpras::query()->count(),
+                'activeTicketCount' => Ticket::query()->where('status_tiket', '!=', 'closed')->count(),
+            ]);
+        }
+
         $ticketQuery = $this->analytics->tickets($user);
         $statusCounts = [
             'open' => (clone $ticketQuery)->where('status_tiket', 'open')->count(),
@@ -32,7 +47,7 @@ class DashboardController extends Controller
         ];
 
         $dailyCheck = null;
-        if (in_array($user->role, ['dc', 'kupt', 'admin'], true)) {
+        if (in_array($user->role, ['dc', 'kupt'], true)) {
             $checks = DailyCheck::query()->whereDate('tanggal', today())
                 ->when($user->role === 'dc', fn ($q) => $q->where('user_id', $user->id))
                 ->when($user->role === 'kupt', fn ($q) => $q->where('unit_kerja_id', $user->unit_kerja_id))
@@ -45,11 +60,24 @@ class DashboardController extends Controller
             ];
         }
 
+        $dailyFindingCount = 0;
+        $dailyTicketCount = 0;
+        if ($user->role === 'dc') {
+            $items = DailyCheckItem::query()
+                ->where('hasil', 'temuan')
+                ->whereHas('dailyCheck', fn ($q) => $q->where('user_id', $user->id)->whereDate('tanggal', today()))
+                ->get();
+            $dailyFindingCount = $items->count();
+            $dailyTicketCount = $items->whereNotNull('ticket_id')->count();
+        }
+
         return view('dashboard', [
             'user' => $user,
             'statusCounts' => $statusCounts,
             'closedToday' => (clone $ticketQuery)->where('status_tiket', 'closed')->whereDate('waktu_closed', today())->count(),
             'dailyCheck' => $dailyCheck,
+            'dailyFindingCount' => $dailyFindingCount,
+            'dailyTicketCount' => $dailyTicketCount,
             'tickets' => $this->activeTicketRows($user),
             'teknisiList' => $user->role === 'kupt'
                 ? User::query()->where('role', 'tka')->where('is_active', true)
@@ -86,7 +114,7 @@ class DashboardController extends Controller
         }
 
         if ($user->role === 'dc') {
-            $query->whereHas('dailyCheckItems', fn ($q) => $q->whereHas('dailyCheck', fn ($d) => $d->where('user_id', $user->id)));
+            return collect();
         }
 
         return $query

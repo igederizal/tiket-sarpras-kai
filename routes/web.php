@@ -27,37 +27,53 @@ Route::middleware(['auth', 'force.password'])->group(function () {
     Route::get('/profil/password', [PasswordController::class, 'edit'])->name('password.edit');
     Route::patch('/profil/password', [PasswordController::class, 'update'])->name('password.update');
     Route::get('/', DashboardController::class)->name('dashboard');
-    Route::get('/api/dashboard/active-tickets', [DashboardController::class, 'activeTickets'])->name('dashboard.active-tickets');
+    Route::get('/api/dashboard/active-tickets', [DashboardController::class, 'activeTickets'])->middleware('role:kupt,tka')->name('dashboard.active-tickets');
 
-    Route::get('/aset', [AsetController::class, 'index'])->name('aset.index');
-    Route::get('/aset/baru', [AsetController::class, 'create'])->middleware('role:admin,management')->name('aset.create');
-    Route::post('/aset', [AsetController::class, 'store'])->middleware('role:admin,management')->name('aset.store');
-    Route::get('/aset/template-import', [AsetController::class, 'templateImport'])->middleware('role:admin,management')->name('aset.template-import');
-    Route::get('/aset/cetak-qr', [AsetController::class, 'cetakQr'])->middleware('role:admin,management')->name('aset.cetak-qr');
-    Route::post('/aset/import', [AsetController::class, 'importExcel'])->middleware('role:admin,management')->name('aset.import');
-    Route::get('/aset/{aset}/edit', [AsetController::class, 'edit'])->middleware('role:admin,management')->name('aset.edit');
-    Route::patch('/aset/{aset}', [AsetController::class, 'update'])->middleware('role:admin,management')->name('aset.update');
-    Route::get('/aset/{aset}', [AsetController::class, 'show'])->name('aset.show');
-    Route::get('/api/aset/autocomplete', [AsetController::class, 'autocomplete'])->name('aset.autocomplete');
-    Route::get('/api/tiket/cek-aktif', [TicketController::class, 'checkActive'])->name('tickets.check-active');
-    Route::get('/api/kereta/{keretaApi}/sarana', [TicketController::class, 'trainAssets'])->name('trains.assets');
-    Route::post('/api/unggah-foto', [TicketController::class, 'uploadWatermarked'])->name('tickets.upload-photo');
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/aset/template-import', [AsetController::class, 'templateImport'])->name('aset.template-import');
+        Route::get('/aset/cetak-qr', [AsetController::class, 'cetakQr'])->name('aset.cetak-qr');
+        Route::get('/aset/baru', [AsetController::class, 'create'])->name('aset.create');
+        Route::post('/aset', [AsetController::class, 'store'])->name('aset.store');
+        Route::post('/aset/import', [AsetController::class, 'importExcel'])->name('aset.import');
+        Route::get('/aset/{aset}/edit', [AsetController::class, 'edit'])->name('aset.edit');
+        Route::patch('/aset/{aset}', [AsetController::class, 'update'])->name('aset.update');
+    });
+    Route::middleware('role:admin,kupt')->group(function () {
+        Route::get('/aset', [AsetController::class, 'index'])->name('aset.index');
+        Route::get('/api/aset/autocomplete', [AsetController::class, 'autocomplete'])->name('aset.autocomplete');
+        Route::get('/aset/{aset}', [AsetController::class, 'show'])->name('aset.show');
+    });
 
-    Route::get('/tiket', [TicketController::class, 'index'])->name('tickets.index');
-    Route::get('/tiket/baru', [TicketController::class, 'create'])->middleware('role:tka')->name('tickets.create');
-    Route::post('/tiket', [TicketController::class, 'store'])->middleware('role:tka')->name('tickets.store');
-    Route::get('/tiket/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
-    Route::patch('/tiket/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::post('/tiket/{ticket}/handover', [TicketController::class, 'handover'])->name('tickets.handover');
-    Route::post('/tiket/{ticket}/handover/terima', [TicketController::class, 'acceptHandover'])->name('tickets.handover.accept');
-    Route::post('/tiket/{ticket}/ambil', [TicketController::class, 'claim'])->middleware('role:tka')->name('tickets.claim');
-    Route::post('/tiket/{ticket}/tugaskan', [TicketController::class, 'assign'])->middleware('role:kupt')->name('tickets.assign');
-    Route::post('/tiket/{ticket}/buka-kembali', [TicketController::class, 'reopen'])->middleware('role:kupt,admin')->name('tickets.reopen');
+    Route::middleware('role:kupt,tka')->group(function () {
+        Route::get('/api/tiket/cek-aktif', [TicketController::class, 'checkActive'])->name('tickets.check-active');
+        Route::post('/api/unggah-foto', [TicketController::class, 'uploadWatermarked'])->name('tickets.upload-photo');
+        Route::get('/tiket', [TicketController::class, 'index'])->name('tickets.index');
+    });
+    Route::middleware('role:tka')->group(function () {
+        Route::get('/tiket/baru', [TicketController::class, 'create'])->name('tickets.create');
+        Route::post('/tiket', [TicketController::class, 'store'])->name('tickets.store');
+    });
+    Route::middleware('role:kupt,tka')->group(function () {
+        Route::patch('/tiket/{ticket}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
+        Route::post('/tiket/{ticket}/handover', [TicketController::class, 'handover'])->name('tickets.handover');
+        Route::post('/tiket/{ticket}/handover/terima', [TicketController::class, 'acceptHandover'])->name('tickets.handover.accept');
+        Route::get('/tiket/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
+    });
+    Route::middleware('role:tka')->group(function () {
+        Route::post('/tiket/{ticket}/ambil', [TicketController::class, 'claim'])->name('tickets.claim');
+    });
+    Route::middleware('role:kupt')->group(function () {
+        Route::post('/tiket/{ticket}/tugaskan', [TicketController::class, 'assign'])->name('tickets.assign');
+        Route::post('/tiket/{ticket}/buka-kembali', [TicketController::class, 'reopen'])->name('tickets.reopen');
+    });
+    Route::get('/api/kereta/{keretaApi}/sarana', [TicketController::class, 'trainAssets'])->middleware('role:tka')->name('trains.assets');
 
-    Route::get('/inspeksi', [InspeksiController::class, 'index'])->name('inspeksi.index');
-    Route::get('/inspeksi/baru', [InspeksiController::class, 'create'])->middleware('role:tka')->name('inspeksi.create');
-    Route::post('/inspeksi', [InspeksiController::class, 'store'])->middleware('role:tka')->name('inspeksi.store');
-    Route::get('/inspeksi/{inspeksi}', [InspeksiController::class, 'show'])->name('inspeksi.show');
+    Route::middleware('role:kupt,tka')->group(function () {
+        Route::get('/inspeksi', [InspeksiController::class, 'index'])->name('inspeksi.index');
+        Route::get('/inspeksi/baru', [InspeksiController::class, 'create'])->name('inspeksi.create');
+        Route::post('/inspeksi', [InspeksiController::class, 'store'])->name('inspeksi.store');
+        Route::get('/inspeksi/{inspeksi}', [InspeksiController::class, 'show'])->name('inspeksi.show');
+    });
 
     Route::middleware('role:dc')->prefix('daily-check')->name('daily-checks.')->group(function () {
         Route::get('/', [DailyCheckController::class, 'index'])->name('index');
@@ -65,13 +81,13 @@ Route::middleware(['auth', 'force.password'])->group(function () {
         Route::post('/rangkaian/{keretaApi}/item', [DailyCheckController::class, 'storeItem'])->name('items.store');
     });
 
-    Route::middleware('role:kupt,admin')->get('/rekap-daily-check', [DailyCheckController::class, 'rekap'])->name('daily-checks.rekap');
+    Route::middleware('role:kupt')->get('/rekap-daily-check', [DailyCheckController::class, 'rekap'])->name('daily-checks.rekap');
 
     Route::get('/pindai', function () {
         return view('scan.index');
-    })->name('scan.index');
+    })->middleware('role:dc,kupt,tka')->name('scan.index');
 
-    Route::middleware('role:admin,management')->group(function () {
+    Route::middleware('role:management,kupt')->group(function () {
         Route::get('/laporan/excel', [ReportController::class, 'exportExcel'])->name('reports.excel');
         Route::get('/laporan/pdf', [ReportController::class, 'exportPdf'])->name('reports.pdf');
         Route::get('/laporan', [ReportController::class, 'index'])->name('reports.index');

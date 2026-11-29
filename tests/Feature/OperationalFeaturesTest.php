@@ -164,16 +164,16 @@ class OperationalFeaturesTest extends TestCase
         $this->actingAs($tka)->get('/aset/template-import')->assertForbidden();
         $this->actingAs($tka)->get('/aset/cetak-qr?ids[]='.$asset->id)->assertForbidden();
 
-        $this->actingAs($manajemen)->get('/aset/template-import')->assertOk();
-        $this->actingAs($manajemen)->get('/aset/cetak-qr?ids[]='.$asset->id)->assertOk();
+        $this->actingAs($manajemen)->get('/aset/template-import')->assertForbidden();
+        $this->actingAs($manajemen)->get('/aset/cetak-qr?ids[]='.$asset->id)->assertForbidden();
 
         $this->actingAs($tka)->post('/aset/import', [])->assertForbidden();
     }
 
-    public function test_manajemen_can_import_assets_from_excel(): void
+    public function test_admin_can_import_assets_from_excel(): void
     {
         $pusat = $this->unit('PUSAT', 'pusat');
-        $manajemen = $this->user('30001', 'management', $pusat, 'manajemen123');
+        $admin = $this->user('10001', 'admin', $pusat);
         $this->kategori('LOK');
 
         $rows = [
@@ -183,7 +183,7 @@ class OperationalFeaturesTest extends TestCase
 
         $file = $this->importFile($rows);
 
-        $response = $this->actingAs($manajemen)->post('/aset/import', ['file' => $file]);
+        $response = $this->actingAs($admin)->post('/aset/import', ['file' => $file]);
 
         $response->assertRedirect();
         $response->assertSessionHas('import_stats', fn ($stats) => $stats['imported'] === 1);
@@ -355,7 +355,7 @@ class OperationalFeaturesTest extends TestCase
             ->assertSee($ticket->nomor_tiket)
             ->assertSee('Menunggu bearing SKF 6208');
 
-        $response = $this->actingAs($admin)->get('/laporan/excel');
+        $response = $this->actingAs($manajemen)->get('/laporan/excel');
         $response->assertOk();
         $this->assertStringContainsString('.xlsx', $response->headers->get('Content-Disposition'));
     }

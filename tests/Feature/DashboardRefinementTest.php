@@ -82,13 +82,13 @@ class DashboardRefinementTest extends TestCase
     public function test_status_cards_are_links_to_filtered_ticket_lists(): void
     {
         $unit = $this->unit();
-        $admin = $this->user('10001', 'admin', $unit);
+        $kupt = $this->user('40001', 'kupt', $unit);
         $this->ticket($unit, 'open', null);
         $technician = $this->user('20001', 'tka', $unit);
         $this->ticket($unit, 'on_progress', $technician);
         $this->ticket($unit, 'pending', $technician);
 
-        $this->actingAs($admin)->get('/')
+        $this->actingAs($kupt)->get('/')
             ->assertOk()
             ->assertSee('Open')
             ->assertSee('On Progress')

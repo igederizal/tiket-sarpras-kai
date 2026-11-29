@@ -133,9 +133,7 @@
                 <tbody>
                     @forelse ($pendingTickets as $part)
                         <tr>
-                            <td class="font-mono font-bold text-kai-navy">
-                                <a href="{{ route('tickets.show', $part['id']) }}" class="hover:text-kai-orange hover:underline">{{ $part['nomor_tiket'] }}</a>
-                            </td>
+                            <td class="font-mono font-bold text-kai-navy">{{ $part['nomor_tiket'] }}</td>
                             <td class="font-mono text-slate-700">{{ $part['kode_sarpras'] }}</td>
                             <td class="text-slate-700">{{ \Illuminate\Support\Str::limit($part['keterangan'] ?? '-', 60) }}</td>
                             <td>
@@ -151,34 +149,5 @@
         </div>
     </section>
 
-    {{-- Temuan Kritis & Eskalasi Aktif --}}
-    <section class="kai-card overflow-hidden">
-        <header class="flex items-center justify-between border-b border-kai-line bg-slate-50/70 px-5 py-4">
-            <div class="flex items-center gap-2">
-                <span class="size-2 rounded-full bg-rose-500"></span>
-                <h2 class="kai-section-title text-base font-bold text-kai-navy">Temuan Kritis &amp; Eskalasi Aktif</h2>
-            </div>
-            <a href="{{ route('tickets.index') }}" class="text-xs font-bold text-kai-orange hover:text-kai-orange-deep">Semua tiket</a>
-        </header>
-        <div class="divide-y divide-kai-line">
-            @forelse ($kritis as $ticket)
-                <a href="{{ route('tickets.show', $ticket) }}" class="flex items-start gap-3.5 px-5 py-4 transition-colors hover:bg-slate-50/80">
-                    <span class="mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider
-                        {{ $ticket->is_escalated ? 'bg-orange-100 text-orange-700 ring-1 ring-orange-200' : 'bg-rose-100 text-rose-700 ring-1 ring-rose-200' }}">
-                        {{ $ticket->is_escalated ? 'Eskalasi' : 'Critical' }}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-sm font-bold text-kai-navy">{{ $ticket->judul_keluhan }}</p>
-                        <p class="mt-1 text-xs text-kai-muted">
-                            {{ $ticket->nomor_tiket }} · {{ $ticket->aset?->kode_sarpras }} · {{ str_replace('_', ' ', $ticket->status_tiket) }} · Teknisi: {{ $ticket->teknisi?->nama_lengkap ?? 'Belum ditugaskan' }}
-                        </p>
-                    </div>
-                    <span class="shrink-0 text-xs text-kai-muted">{{ $ticket->batas_sla?->diffForHumans() }}</span>
-                </a>
-            @empty
-                <div class="px-5 py-10 text-center text-sm text-kai-muted">Tidak ada temuan critical aktif.</div>
-            @endforelse
-        </div>
-    </section>
 </div>
 @endsection

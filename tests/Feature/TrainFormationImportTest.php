@@ -173,6 +173,9 @@ class TrainFormationImportTest extends TestCase
             $train = KeretaApi::query()->where('nama_ka', 'Taksaka')->firstOrFail();
             $asset = AsetSarpras::query()->where('kode_sarpras', 'K1 LUX NG 0 24 04')->firstOrFail();
 
+            $this->actingAs($technician)->get(route('trains.assets', $train))
+                ->assertOk()
+                ->assertJsonFragment(['kode_sarpras' => $asset->kode_sarpras]);
             $this->actingAs($technician)->get('/tiket/baru')
                 ->assertOk()
                 ->assertSee('Nomor KA')

@@ -42,7 +42,7 @@ class TicketService
     public function availableTransitions(User $actor, Ticket $ticket): array
     {
         if ($ticket->status_tiket === 'closed') {
-            return in_array($actor->role, ['kupt', 'admin'], true) ? ['reopen'] : [];
+            return $actor->role === 'kupt' ? ['reopen'] : [];
         }
 
         if ($ticket->status_tiket === 'open' && $ticket->teknisi_id === null) {
@@ -59,13 +59,13 @@ class TicketService
 
         $allowed = match ($actor->role) {
             'tka' => (int) $ticket->teknisi_id === (int) $actor->id ? ['on_progress', 'pending'] : [],
-            'admin' => ['on_progress', 'pending'],
+            'kupt' => [],
             default => [],
         };
 
         $available = array_values(array_intersect(self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [], $allowed));
 
-        if ($ticket->status_tiket !== 'closed' && ($actor->role === 'admin' || ($actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id))) {
+        if ($ticket->status_tiket !== 'closed' && $actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id) {
             $available[] = 'closed';
         }
 
@@ -182,7 +182,7 @@ class TicketService
 
     public function reopen(User $actor, Ticket $ticket, string $reason): Ticket
     {
-        abort_unless(in_array($actor->role, ['kupt', 'admin'], true), 403);
+        abort_unless($actor->role === 'kupt', 403);
         abort_unless(trim($reason) !== '', 422, 'Alasan pembukaan kembali wajib diisi.');
         $this->assertSameUnit($actor, $ticket);
 
@@ -218,7 +218,7 @@ class TicketService
         }
 
         $allowedNext = self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [];
-        if ($to === 'closed' && ($actor->role === 'admin' || ($actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id))) {
+        if ($to === 'closed' && $actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id) {
             $allowedNext[] = 'closed';
         }
         if (! in_array($to, $allowedNext, true)) {

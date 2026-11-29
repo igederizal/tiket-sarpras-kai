@@ -134,7 +134,7 @@ class DailyCheckTest extends TestCase
 
         $this->actingAs($dc)->patch(route('tickets.status', $ticket), [
             'status_tiket' => 'on_progress',
-        ])->assertSessionHasErrors('tiket');
+        ])->assertForbidden();
         $this->assertSame('open', $ticket->refresh()->status_tiket);
         $this->get(route('daily-checks.rekap'))->assertForbidden();
     }

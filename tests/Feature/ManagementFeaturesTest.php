@@ -105,7 +105,7 @@ class ManagementFeaturesTest extends TestCase
             'dampak_operasi' => 'normal',
         ]);
 
-        $response = $this->actingAs($admin)->get('/laporan/excel');
+        $response = $this->actingAs($this->user('30001', 'management', $pusat))->get('/laporan/excel');
 
         $response->assertOk();
         $this->assertStringContainsString('spreadsheetml', $response->headers->get('Content-Type'));
@@ -133,7 +133,7 @@ class ManagementFeaturesTest extends TestCase
             'dampak_operasi' => 'tidak_laik_operasi',
         ]);
 
-        $response = $this->actingAs($admin)->get('/laporan/pdf');
+        $response = $this->actingAs($manajemen)->get('/laporan/pdf');
 
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', $response->headers->get('Content-Type'));

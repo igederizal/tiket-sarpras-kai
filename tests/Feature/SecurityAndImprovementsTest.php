@@ -66,7 +66,6 @@ class SecurityAndImprovementsTest extends TestCase
     public function test_state_machine_blocks_invalid_jump_and_allows_reopen(): void
     {
         $unit = $this->unit();
-        $admin = $this->user('10001', 'admin', $unit);
         $manajemen = $this->user('30001', 'management', $this->unit('PUSAT', 'pusat'));
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
@@ -74,7 +73,7 @@ class SecurityAndImprovementsTest extends TestCase
         $service = app(TicketService::class);
 
         // Admin creates ticket -> status 'open'
-        $ticket = $service->create($admin, $asset, [
+        $ticket = $service->create($tka, $asset, [
             'judul_keluhan' => 'AC Mati',
             'deskripsi_temuan' => 'AC tidak dingin',
             'lokasi_temuan' => 'Depo',
@@ -84,7 +83,7 @@ class SecurityAndImprovementsTest extends TestCase
 
         // Closing before work starts is an invalid transition.
         $this->expectException(TicketActionException::class);
-        $service->transition($admin, $ticket, 'closed', ['catatan' => 'Selesai']);
+        $service->transition($tka, $ticket, 'closed', ['catatan' => 'Selesai']);
     }
 
     public function test_management_cannot_close_or_reopen_ticket(): void
@@ -107,7 +106,7 @@ class SecurityAndImprovementsTest extends TestCase
         $service->transition($tka, $ticket, 'on_progress');
         $this->actingAs($manajemen)->patch("/tiket/{$ticket->id}/status", [
             'status_tiket' => 'pending', 'keterangan_pending' => 'Menunggu persetujuan',
-        ])->assertSessionHasErrors('tiket');
+        ])->assertForbidden();
         $this->assertSame('on_progress', $ticket->refresh()->status_tiket);
     }
 
@@ -137,7 +136,7 @@ class SecurityAndImprovementsTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_access_inspections_and_qr_across_units(): void
+    public function test_admin_cannot_access_inspections_but_can_print_qr(): void
     {
         $unitA = $this->unit('DEPO-A');
         $unitB = $this->unit('DEPO-B');
@@ -165,8 +164,7 @@ class SecurityAndImprovementsTest extends TestCase
             'status' => 'selesai',
         ]);
 
-        $this->actingAs($adminA)->get("/inspeksi/{$inspeksiA->id}")->assertOk();
-        $this->actingAs($adminA)->get("/inspeksi/{$inspeksiB->id}")->assertOk();
+        $this->actingAs($adminA)->get("/inspeksi/{$inspeksiA->id}")->assertForbidden();
         $this->actingAs($adminA)->get('/aset/cetak-qr?ids[]='.$assetB->id)->assertOk();
     }
 
@@ -192,10 +190,14 @@ class SecurityAndImprovementsTest extends TestCase
             'tanggal_inspeksi' => today(), 'shift' => 'pagi', 'status' => 'selesai',
         ]);
 
-        foreach ([$tkaA, $this->user('40001', 'kupt', $unitA), $this->user('50001', 'dc', $unitA)] as $user) {
-            $this->actingAs($user)->get('/aset')->assertSee('LOK-A')->assertDontSee('LOK-B');
-            $this->actingAs($user)->get('/tiket')->assertSee($ticketA->nomor_tiket)->assertDontSee($ticketB->nomor_tiket);
-            $this->actingAs($user)->get('/inspeksi')->assertDontSee($inspectionB->nomor_inspeksi);
+        foreach ([$tkaA, $this->user('40001', 'kupt', $unitA)] as $user) {
+            if ($user->role === 'tka') {
+                $this->actingAs($user)->get('/aset')->assertForbidden();
+            } else {
+                $this->actingAs($user)->get('/aset')->assertOk()->assertSee('LOK-A')->assertDontSee('LOK-B');
+            }
+            $this->actingAs($user)->get('/tiket')->assertOk()->assertSee($ticketA->nomor_tiket)->assertDontSee($ticketB->nomor_tiket);
+            $this->actingAs($user)->get('/inspeksi')->assertOk()->assertDontSee($inspectionB->nomor_inspeksi);
             $this->actingAs($user)->get("/aset/{$assetB->id}")->assertForbidden();
             $this->actingAs($user)->get("/scan/{$assetB->qr_token}")->assertForbidden();
             $this->actingAs($user)->get("/tiket/{$ticketB->id}")->assertForbidden();
@@ -203,6 +205,10 @@ class SecurityAndImprovementsTest extends TestCase
             $this->actingAs($user)->get('/api/aset/autocomplete?q=LOK')->assertJsonMissing(['kode_sarpras' => 'LOK-B']);
             $this->actingAs($user)->get('/')->assertOk()->assertDontSee($ticketB->nomor_tiket);
         }
+
+        $dc = $this->user('50001', 'dc', $unitA);
+        $this->actingAs($dc)->get('/tiket')->assertForbidden();
+        $this->actingAs($dc)->get('/aset')->assertForbidden();
     }
 
     public function test_login_rate_limiter_blocks_after_five_failed_attempts(): void
@@ -267,10 +273,11 @@ class SecurityAndImprovementsTest extends TestCase
     public function test_reports_support_date_and_status_filters(): void
     {
         $pusat = $this->unit('PUSAT', 'pusat');
-        $admin = $this->user('10001', 'admin', $pusat);
+        $management = $this->user('30001', 'management', $pusat);
 
-        $this->actingAs($admin)->get('/laporan?dari=2026-11-01&sampai=2026-11-30&status=open')->assertOk();
-        $this->actingAs($admin)->get('/laporan/excel?dari=2026-11-01&sampai=2026-11-30&status=open')->assertOk();
-        $this->actingAs($admin)->get('/laporan/pdf?dari=2026-11-01&sampai=2026-11-30&status=open')->assertOk();
+        $this->actingAs($management)->get('/laporan?dari=2026-11-01&sampai=2026-11-30&status=open')->assertOk();
+        $this->actingAs($management)->get('/laporan/excel?dari=2026-11-01&sampai=2026-11-30&status=open')->assertOk();
+        $this->actingAs($management)->get('/laporan/pdf?dari=2026-11-01&sampai=2026-11-30&status=open')->assertOk();
+        $this->actingAs($this->user('10001', 'admin', $pusat))->get('/laporan')->assertForbidden();
     }
 }
