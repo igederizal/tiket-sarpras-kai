@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\UserTemplateExport;
 use App\Http\Controllers\Controller;
+use App\Imports\UserImport;
 use App\Models\UnitKerja;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -11,10 +13,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
 
 class UserManagementController extends Controller
 {
-    private const ROLES = ['admin', 'tka', 'manajemen'];
+    private const ROLES = ['admin', 'management', 'kupt', 'tka', 'dc'];
 
     public function index(Request $request): View
     {
@@ -36,6 +39,32 @@ class UserManagementController extends Controller
             'users' => $users,
             'roles' => self::ROLES,
         ]);
+    }
+
+    public function templateImport()
+    {
+        return Excel::download(new UserTemplateExport, 'template-import-user.xlsx');
+    }
+
+    public function importExcel(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
+        ]);
+
+        $import = new UserImport;
+
+        try {
+            Excel::import($import, $request->file('file'));
+        } catch (\Throwable) {
+            return back()->withErrors(['file' => 'File tidak dapat dibaca. Pastikan format sesuai template Excel.']);
+        }
+
+        $stats = $import->stats();
+
+        return back()
+            ->with('status', "Impor selesai: {$stats['imported']} pengguna berhasil dibuat.")
+            ->with('import_errors', $stats['errors']);
     }
 
     public function create(): View

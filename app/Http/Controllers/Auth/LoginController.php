@@ -47,6 +47,10 @@ class LoginController extends Controller
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 
+        if ($request->user()->must_change_password) {
+            return redirect()->route('password.edit')->with('status', 'Ubah password default Anda terlebih dahulu.');
+        }
+
         return redirect()->intended(route('dashboard'));
     }
 

@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'urgensi',
     'dampak_operasi',
     'status_tiket',
-    'keterangan_pending_part',
+    'keterangan_pending',
     'catatan_perbaikan',
     'alasan_penolakan',
     'foto_awal',
@@ -31,6 +31,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'waktu_mulai_kerja',
     'waktu_resolved',
     'waktu_closed',
+    'nomor_ka',
+    'nama_ka',
+    'nomor_sarana',
 ])]
 class Ticket extends Model
 {
@@ -54,15 +57,41 @@ class Ticket extends Model
             return false;
         }
 
-        if ($this->status_tiket === 'rejected') {
-            return false;
-        }
-
-        $end = in_array($this->status_tiket, ['resolved', 'closed'], true)
-            ? ($this->waktu_resolved ?? $this->waktu_closed)
+        $end = $this->status_tiket === 'closed'
+            ? $this->waktu_closed
             : now();
 
         return $end !== null && $end->gt($this->batas_sla);
+    }
+
+    /** @return array{label: string, level: string} */
+    public function slaRemaining(): array
+    {
+        if (! $this->batas_sla) {
+            return ['label' => 'Tanpa SLA', 'level' => 'normal'];
+        }
+
+        if ($this->status_tiket === 'closed') {
+            return ['label' => 'Selesai', 'level' => 'normal'];
+        }
+
+        $minutes = (int) floor(now()->diffInMinutes($this->batas_sla, false));
+        $abs = abs($minutes);
+        $label = sprintf('%s%d j %02d m', $minutes < 0 ? 'lewat ' : 'sisa ', intdiv($abs, 60), $abs % 60);
+
+        if ($minutes < 0) {
+            return ['label' => 'Lewat SLA', 'level' => 'lewat'];
+        }
+
+        $totalMinutes = $this->created_at
+            ? (int) max(1, $this->created_at->diffInMinutes($this->batas_sla))
+            : 720;
+        $quarter = (int) floor($totalMinutes * 0.25);
+
+        return [
+            'label' => $label,
+            'level' => ($minutes < $quarter || $minutes < 120) ? 'mendesak' : 'normal',
+        ];
     }
 
     public function aset(): BelongsTo
@@ -98,5 +127,10 @@ class Ticket extends Model
     public function inspeksiDetail(): HasMany
     {
         return $this->hasMany(InspeksiDetail::class);
+    }
+
+    public function dailyCheckItems(): HasMany
+    {
+        return $this->hasMany(DailyCheckItem::class);
     }
 }

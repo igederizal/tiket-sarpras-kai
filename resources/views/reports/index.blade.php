@@ -28,7 +28,7 @@
             <label for="status" class="kai-label">Status Tiket</label>
             <select id="status" name="status" class="kai-field">
                 <option value="">Semua Status</option>
-                @foreach (['open', 'assigned', 'in_progress', 'pending_part', 'resolved', 'closed', 'rejected'] as $st)
+                @foreach (['open', 'pending', 'on_progress', 'closed'] as $st)
                     <option value="{{ $st }}" @selected(request('status') === $st)>{{ strtoupper(str_replace('_', ' ', $st)) }}</option>
                 @endforeach
             </select>
@@ -40,7 +40,7 @@
             </button>
         </div>
     </form>
-    <p class="text-sm text-slate-600">Filter berlaku untuk sheet Data Tiket &amp; SLA di Excel dan daftar tiket kritis di PDF. Ringkasan, kesiapan, MTTR, pending part, dan log menggunakan seluruh data yang dapat Anda akses.</p>
+    <p class="text-sm text-slate-600">Filter berlaku untuk sheet Data Tiket &amp; SLA di Excel dan daftar tiket kritis di PDF. Ringkasan, kesiapan, MTTR, pending, dan log menggunakan seluruh data yang dapat Anda akses.</p>
 
     @php($filterQuery = array_filter(request()->only(['dari', 'sampai', 'status'])))
 
@@ -54,7 +54,7 @@
                 <div>
                     <h2 class="kai-section-title text-base font-bold text-kai-navy">Laporan Excel Multi-Sheet</h2>
                     <p class="mt-1 text-xs text-kai-muted">
-                        Terdiri dari 4 Sheet: Rekapitulasi Kondisi Aset, Data Tiket & SLA, Pending Part Suku Cadang, dan Log Aktivitas Lengkap.
+                        Terdiri dari 4 Sheet: Rekapitulasi Kondisi Aset, Data Tiket & SLA, Pending, dan Log Aktivitas Lengkap.
                     </p>
                     <a href="{{ route('reports.excel', $filterQuery) }}" class="kai-btn kai-btn-dark mt-4">
                         <svg class="size-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>

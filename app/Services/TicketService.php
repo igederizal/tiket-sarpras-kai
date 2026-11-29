@@ -15,18 +15,16 @@ use Illuminate\Support\Facades\Storage;
 class TicketService
 {
     private const ALLOWED_TRANSITIONS = [
-        'open' => ['assigned', 'rejected'],
-        'assigned' => ['in_progress', 'pending_part', 'assigned', 'rejected'],
-        'in_progress' => ['pending_part', 'resolved', 'assigned', 'rejected'],
-        'pending_part' => ['in_progress', 'resolved', 'assigned', 'rejected'],
-        'resolved' => ['closed', 'in_progress'],
+        'open' => ['on_progress', 'closed'],
+        'on_progress' => ['pending', 'closed'],
+        'pending' => ['on_progress', 'closed'],
     ];
 
-    private const SLA_HOURS = [
-        'critical' => 4,
-        'high' => 8,
-        'medium' => 24,
-        'low' => 72,
+    public const IMPACT_PRIORITY = [
+        'tidak_laik_operasi' => ['urgensi' => 'critical', 'jam' => 4],
+        'siap_operasi_terbatas' => ['urgensi' => 'high', 'jam' => 8],
+        'pembatasan_kecepatan' => ['urgensi' => 'medium', 'jam' => 24],
+        'normal' => ['urgensi' => 'low', 'jam' => 72],
     ];
 
     public function __construct(private readonly NotificationService $notifications) {}
@@ -35,7 +33,7 @@ class TicketService
     {
         return Ticket::query()
             ->where('aset_id', $asset->id)
-            ->whereNotIn('status_tiket', ['closed', 'rejected'])
+            ->where('status_tiket', '!=', 'closed')
             ->when($exceptTicketId, fn ($q) => $q->whereKeyNot($exceptTicketId))
             ->orderByDesc('id')
             ->first();
@@ -43,53 +41,74 @@ class TicketService
 
     public function availableTransitions(User $actor, Ticket $ticket): array
     {
+        if ($ticket->status_tiket === 'closed') {
+            return in_array($actor->role, ['kupt', 'admin'], true) ? ['reopen'] : [];
+        }
+
+        if ($ticket->status_tiket === 'open' && $ticket->teknisi_id === null) {
+            if ($actor->role === 'tka' && $actor->is_active && (int) $ticket->aset?->unit_induk_id === (int) $actor->unit_kerja_id) {
+                return ['claim'];
+            }
+
+            if ($actor->role === 'kupt' && (int) $ticket->aset?->unit_induk_id === (int) $actor->unit_kerja_id) {
+                return ['assign'];
+            }
+
+            return [];
+        }
+
         $allowed = match ($actor->role) {
-            'tka' => (int) $ticket->teknisi_id === (int) $actor->id ? ['in_progress', 'pending_part', 'resolved'] : [],
-            'admin' => ['assigned', 'in_progress', 'pending_part', 'resolved', 'closed', 'rejected'],
-            'manajemen' => $ticket->status_tiket === 'resolved' ? ['closed', 'in_progress'] : [],
+            'tka' => (int) $ticket->teknisi_id === (int) $actor->id ? ['on_progress', 'pending'] : [],
+            'admin' => ['on_progress', 'pending'],
             default => [],
         };
 
-        return array_values(array_intersect(self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [], $allowed));
+        $available = array_values(array_intersect(self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [], $allowed));
+
+        if ($ticket->status_tiket !== 'closed' && ($actor->role === 'admin' || ($actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id))) {
+            $available[] = 'closed';
+        }
+
+        return $available;
     }
 
-    public function create(User $reporter, AsetSarpras $asset, array $data, ?UploadedFile $photo = null): Ticket
+    public function create(User $reporter, ?AsetSarpras $asset, array $data, ?UploadedFile $photo = null): Ticket
     {
         return DB::transaction(function () use ($reporter, $asset, $data, $photo) {
             $fotoAwal = $this->storePhoto($photo, $data['foto_awal_path'] ?? null, 'tickets/awal');
 
-            $status = $reporter->role === 'tka' ? 'assigned' : 'open';
+            $status = 'open';
             $teknisiId = $reporter->role === 'tka' ? $reporter->id : null;
-            $penalizedStatus = $data['dampak_operasi'] === 'tidak_laik_operasi';
+            $penalizedStatus = $asset && $data['dampak_operasi'] === 'tidak_laik_operasi';
+            $priority = self::IMPACT_PRIORITY[$data['dampak_operasi']];
 
             $ticket = Ticket::query()->create([
                 'nomor_tiket' => $this->nextNomorTiket(),
-                'aset_id' => $asset->id,
+                'aset_id' => $asset?->id,
+                'nomor_ka' => $data['nomor_ka'] ?? null,
+                'nama_ka' => $data['nama_ka'] ?? null,
+                'nomor_sarana' => $data['nomor_sarana'] ?? null,
                 'pelapor_id' => $reporter->id,
                 'teknisi_id' => $teknisiId,
                 'sumber_tiket' => $data['sumber_tiket'] ?? 'laporan_temuan',
                 'judul_keluhan' => $data['judul_keluhan'],
                 'deskripsi_temuan' => $data['deskripsi_temuan'],
                 'lokasi_temuan' => $data['lokasi_temuan'],
-                'urgensi' => $data['urgensi'],
+                'urgensi' => $priority['urgensi'],
                 'dampak_operasi' => $data['dampak_operasi'],
                 'status_tiket' => $status,
                 'foto_awal' => $fotoAwal,
-                'batas_sla' => now()->addHours(self::SLA_HOURS[$data['urgensi']]),
-                'waktu_assigned' => $status === 'assigned' ? now() : null,
+                'batas_sla' => now()->addHours($priority['jam']),
+                'waktu_assigned' => $teknisiId ? now() : null,
             ]);
 
             if ($penalizedStatus && $asset->status_kondisi !== 'afkir') {
                 $asset->forceFill(['status_kondisi' => 'butuh_perbaikan'])->save();
             }
 
-            if ($status === 'assigned') {
-                $asset->forceFill(['status_kondisi' => $asset->status_kondisi === 'bagus' ? 'dalam_perbaikan' : $asset->status_kondisi])->save();
-            }
-
-            $this->log($ticket, $reporter, null, $status, $status === 'assigned'
+            $this->log($ticket, $reporter, null, $status, $teknisiId
                 ? 'Tiket dibuat dan ditugaskan ke teknisi pelapor.'
-                : 'Tiket dibuat, menunggu verifikasi admin.');
+                : 'Tiket dibuat.');
 
             $ticket->load(['aset.unitInduk', 'teknisi', 'pelapor']);
 
@@ -103,77 +122,137 @@ class TicketService
         });
     }
 
+    public function claim(User $actor, Ticket $ticket): Ticket
+    {
+        abort_unless($actor->role === 'tka' && $actor->is_active, 403);
+        $this->assertSameUnit($actor, $ticket);
+
+        return DB::transaction(function () use ($actor, $ticket): Ticket {
+            $claimed = Ticket::query()
+                ->whereKey($ticket->id)
+                ->where('status_tiket', 'open')
+                ->whereNull('teknisi_id')
+                ->update([
+                    'teknisi_id' => $actor->id,
+                    'waktu_assigned' => now(),
+                ]);
+
+            if ($claimed !== 1) {
+                throw new TicketActionException('Tiket sudah diambil atau ditugaskan.');
+            }
+
+            $ticket->refresh()->loadMissing(['aset.unitInduk', 'pelapor', 'teknisi']);
+            $this->log($ticket, $actor, 'open', 'open', "Tiket diambil sendiri oleh {$actor->nama_lengkap}.");
+            $this->notifications->ticketAssigned($ticket);
+
+            return $ticket;
+        });
+    }
+
+    public function assign(User $actor, Ticket $ticket, User $technician): Ticket
+    {
+        abort_unless($actor->role === 'kupt' && $actor->is_active, 403);
+        abort_unless($technician->role === 'tka' && $technician->is_active, 422, 'Teknisi tujuan harus TKA aktif.');
+        $this->assertSameUnit($actor, $ticket);
+        abort_unless((int) $technician->unit_kerja_id === (int) $actor->unit_kerja_id, 403);
+
+        return DB::transaction(function () use ($actor, $ticket, $technician): Ticket {
+            $query = Ticket::query()->whereKey($ticket->id)->where('status_tiket', 'open');
+            if ($ticket->teknisi_id === null) {
+                $query->whereNull('teknisi_id');
+            }
+
+            $assigned = $query->update([
+                'teknisi_id' => $technician->id,
+                'waktu_assigned' => now(),
+            ]);
+
+            if ($assigned !== 1) {
+                throw new TicketActionException('Tiket sudah diambil atau ditugaskan.');
+            }
+
+            $ticket->refresh()->loadMissing(['aset.unitInduk', 'pelapor', 'teknisi']);
+            $actorNote = $ticket->wasRecentlyCreated ? '' : '';
+            $this->log($ticket, $actor, 'open', 'open', "Tiket ditugaskan oleh {$actor->nama_lengkap} kepada {$technician->nama_lengkap}.");
+            $this->notifications->ticketAssigned($ticket);
+
+            return $ticket;
+        });
+    }
+
+    public function reopen(User $actor, Ticket $ticket, string $reason): Ticket
+    {
+        abort_unless(in_array($actor->role, ['kupt', 'admin'], true), 403);
+        abort_unless(trim($reason) !== '', 422, 'Alasan pembukaan kembali wajib diisi.');
+        $this->assertSameUnit($actor, $ticket);
+
+        return DB::transaction(function () use ($actor, $ticket, $reason): Ticket {
+            $reopened = Ticket::query()
+                ->whereKey($ticket->id)
+                ->where('status_tiket', 'closed')
+                ->update([
+                    'status_tiket' => 'on_progress',
+                    'waktu_closed' => null,
+                    'waktu_mulai_kerja' => $ticket->waktu_mulai_kerja ?? now(),
+                ]);
+
+            if ($reopened !== 1) {
+                throw new TicketActionException('Tiket tidak dapat dibuka kembali.');
+            }
+
+            $ticket->refresh()->loadMissing(['aset.unitInduk', 'pelapor', 'teknisi']);
+            $this->log($ticket, $actor, 'closed', 'on_progress', "Dibuka kembali oleh {$actor->nama_lengkap}. Alasan: ".trim($reason));
+
+            return $ticket;
+        });
+    }
+
     public function transition(User $actor, Ticket $ticket, string $to, array $data = [], ?UploadedFile $photo = null): Ticket
     {
-        $allowed = match ($actor->role) {
-            'tka' => ['in_progress', 'pending_part', 'resolved'],
-            'admin' => ['assigned', 'in_progress', 'pending_part', 'resolved', 'closed', 'rejected'],
-            'manajemen' => $ticket->status_tiket === 'resolved' ? ['closed', 'in_progress'] : [],
-            default => [],
-        };
-
-        if (! in_array($to, $allowed, true)) {
-            throw new TicketActionException('Role Anda tidak boleh mengubah tiket ke status tersebut.');
-        }
-
         if ($actor->role === 'tka' && (int) $ticket->teknisi_id !== (int) $actor->id) {
             throw new TicketActionException('Tiket ini bukan tugas Anda.');
         }
 
-        if (in_array($ticket->status_tiket, ['closed', 'rejected'], true)) {
+        if ($ticket->status_tiket === 'closed') {
             throw new TicketActionException('Tiket sudah selesai dan tidak dapat diubah.');
         }
 
         $allowedNext = self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [];
+        if ($to === 'closed' && ($actor->role === 'admin' || ($actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id))) {
+            $allowedNext[] = 'closed';
+        }
         if (! in_array($to, $allowedNext, true)) {
             throw new TicketActionException("Transisi status dari {$ticket->status_tiket} ke {$to} tidak diizinkan.");
         }
 
-        $teknisiBaru = null;
-
-        if ($to === 'assigned') {
-            $teknisiBaru = User::query()
-                ->whereKey($data['teknisi_id'] ?? null)
-                ->where('role', 'tka')
-                ->where('is_active', true)
-                ->where('unit_kerja_id', $ticket->aset->unit_induk_id)
-                ->first();
-
-            if (! $teknisiBaru) {
-                throw new TicketActionException('Teknisi tujuan harus TKA aktif di unit aset yang sama.');
-            }
+        if (! in_array($to, $this->availableTransitions($actor, $ticket), true)) {
+            throw new TicketActionException('Role Anda tidak boleh mengubah tiket ke status tersebut.');
         }
 
-        return DB::transaction(function () use ($actor, $ticket, $to, $data, $photo, $teknisiBaru) {
+        if ($to === 'pending' && blank($data['keterangan_pending'] ?? null)) {
+            throw new TicketActionException('Keterangan pending wajib diisi.');
+        }
+
+        if ($to === 'closed' && (blank($data['catatan'] ?? null) || ! $photo)) {
+            throw new TicketActionException('Catatan perbaikan dan foto akhir wajib diisi.');
+        }
+
+        return DB::transaction(function () use ($actor, $ticket, $to, $data, $photo) {
             $from = $ticket->status_tiket;
             $fotoAkhir = $this->storePhoto($photo, $data['foto_akhir_path'] ?? null, 'tickets/akhir');
             $ticket->status_tiket = $to;
 
             match ($to) {
-                'assigned' => $ticket->forceFill([
-                    'teknisi_id' => $teknisiBaru->id,
-                    'admin_verifikator_id' => $actor->role === 'admin' ? $actor->id : $ticket->admin_verifikator_id,
-                    'waktu_assigned' => now(),
-                ]),
-                'in_progress' => $ticket->forceFill([
+                'on_progress' => $ticket->forceFill([
                     'waktu_mulai_kerja' => $ticket->waktu_mulai_kerja ?? now(),
-                    'waktu_resolved' => $from === 'resolved' ? null : $ticket->waktu_resolved,
-                    'keterangan_pending_part' => null,
                 ]),
-                'pending_part' => $ticket->forceFill([
-                    'keterangan_pending_part' => $data['keterangan_pending_part'] ?? null,
-                ]),
-                'resolved' => $ticket->forceFill([
-                    'waktu_resolved' => now(),
-                    'catatan_perbaikan' => $data['catatan'] ?? $ticket->catatan_perbaikan,
-                    'foto_akhir' => $fotoAkhir ?? $ticket->foto_akhir,
+                'pending' => $ticket->forceFill([
+                    'keterangan_pending' => $data['keterangan_pending'],
                 ]),
                 'closed' => $ticket->forceFill([
                     'waktu_closed' => now(),
-                    'admin_verifikator_id' => $actor->role === 'admin' ? $actor->id : $ticket->admin_verifikator_id,
-                ]),
-                'rejected' => $ticket->forceFill([
-                    'alasan_penolakan' => $data['alasan_penolakan'] ?? 'Ditolak admin.',
+                    'catatan_perbaikan' => $data['catatan'],
+                    'foto_akhir' => $fotoAkhir,
                     'admin_verifikator_id' => $actor->role === 'admin' ? $actor->id : $ticket->admin_verifikator_id,
                 ]),
                 default => null,
@@ -187,7 +266,7 @@ class TicketService
                 ])->save();
             }
 
-            if ($to === 'in_progress' && in_array($ticket->aset->status_kondisi, ['bagus', 'cacat_minor'], true)) {
+            if ($to === 'on_progress' && in_array($ticket->aset->status_kondisi, ['bagus', 'cacat_minor'], true)) {
                 $ticket->aset->forceFill(['status_kondisi' => 'dalam_perbaikan'])->save();
             }
 
@@ -195,12 +274,8 @@ class TicketService
 
             $ticket->refresh()->loadMissing(['aset.unitInduk', 'pelapor', 'teknisi']);
 
-            if ($to === 'assigned') {
-                $this->notifications->ticketAssigned($ticket);
-            }
-
-            if ($to === 'resolved') {
-                $this->notifications->ticketResolved($ticket);
+            if ($to === 'closed') {
+                $this->notifications->ticketClosed($ticket);
             }
 
             return $ticket;
@@ -213,8 +288,8 @@ class TicketService
             throw new TicketActionException('Hanya teknisi pemegang tiket yang boleh melakukan handover.');
         }
 
-        if ($ticket->status_tiket !== 'in_progress') {
-            throw new TicketActionException('Handover hanya untuk tiket berstatus in_progress.');
+        if ($ticket->status_tiket !== 'on_progress') {
+            throw new TicketActionException('Handover hanya untuk tiket berstatus on_progress.');
         }
 
         $target = User::query()
@@ -309,5 +384,14 @@ class TicketService
         }
 
         return null;
+    }
+
+    private function assertSameUnit(User $actor, Ticket $ticket): void
+    {
+        if ($actor->hasAllUnitsAccess()) {
+            return;
+        }
+
+        abort_unless((int) $ticket->aset?->unit_induk_id === (int) $actor->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
     }
 }

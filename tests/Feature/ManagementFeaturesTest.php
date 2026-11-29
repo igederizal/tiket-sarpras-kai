@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendTicketNotification;
 use App\Mail\TicketNotification;
 use App\Models\AsetSarpras;
 use App\Models\EmailNotification;
@@ -9,11 +10,12 @@ use App\Models\KategoriSarpras;
 use App\Models\Ticket;
 use App\Models\UnitKerja;
 use App\Models\User;
-use App\Services\TicketService;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class ManagementFeaturesTest extends TestCase
@@ -59,14 +61,14 @@ class ManagementFeaturesTest extends TestCase
             'unit_induk_id' => $unit->id,
             'kode_rangkaian' => 'CC206-13',
             'status_kondisi' => 'bagus',
-            'qr_token' => (string) \Illuminate\Support\Str::uuid(),
+            'qr_token' => (string) Str::uuid(),
         ]);
     }
 
     public function test_manajemen_sees_executive_dashboard_with_analytics(): void
     {
         $pusat = $this->unit();
-        $manajemen = $this->user('30001', 'manajemen', $pusat);
+        $manajemen = $this->user('30001', 'management', $pusat);
         $tka = $this->user('20001', 'tka', $pusat);
         $asset = $this->asset($pusat);
 
@@ -118,7 +120,7 @@ class ManagementFeaturesTest extends TestCase
     {
         $pusat = $this->unit();
         $admin = $this->user('10001', 'admin', $pusat);
-        $manajemen = $this->user('30001', 'manajemen', $pusat);
+        $manajemen = $this->user('30001', 'management', $pusat);
         $tka = $this->user('20001', 'tka', $pusat);
         $asset = $this->asset($pusat);
 
@@ -157,7 +159,7 @@ class ManagementFeaturesTest extends TestCase
 
         $pusat = $this->unit();
         $admin = $this->user('10001', 'admin', $pusat);
-        $manajemen = $this->user('30001', 'manajemen', $pusat);
+        $manajemen = $this->user('30001', 'management', $pusat);
         $tka = $this->user('20001', 'tka', $pusat);
         $asset = $this->asset($pusat);
 
@@ -170,8 +172,8 @@ class ManagementFeaturesTest extends TestCase
             'dampak_operasi' => 'tidak_laik_operasi',
         ])->assertRedirect();
 
-        Queue::assertPushed(\App\Jobs\SendTicketNotification::class);
-        Queue::assertPushed(\App\Jobs\SendTicketNotification::class, 3);
+        Queue::assertPushed(SendTicketNotification::class);
+        Queue::assertPushed(SendTicketNotification::class, 3);
 
         $this->assertDatabaseHas('email_notifications', ['user_id' => $manajemen->id, 'tipe' => 'critical_baru']);
         $this->assertDatabaseHas('email_notifications', ['user_id' => $admin->id, 'tipe' => 'critical_baru']);
@@ -205,14 +207,14 @@ class ManagementFeaturesTest extends TestCase
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'low',
             'dampak_operasi' => 'normal',
-            'status_tiket' => 'assigned',
+            'status_tiket' => 'open',
         ]);
 
         $notification->forceFill(['ticket_id' => $ticket->id])->save();
 
         Mail::fake();
 
-        (new \App\Jobs\SendTicketNotification($notification->id))->handle();
+        (new SendTicketNotification($notification->id))->handle();
 
         Mail::assertSent(TicketNotification::class, function (TicketNotification $mail) use ($tka) {
             return $mail->hasTo($tka->email);
@@ -226,7 +228,7 @@ class ManagementFeaturesTest extends TestCase
         Queue::fake();
 
         $pusat = $this->unit();
-        $manajemen = $this->user('30001', 'manajemen', $pusat);
+        $manajemen = $this->user('30001', 'management', $pusat);
         $admin = $this->user('10001', 'admin', $pusat);
         $asset = $this->asset($pusat);
 
@@ -263,13 +265,13 @@ class ManagementFeaturesTest extends TestCase
         $this->assertTrue($ticket->refresh()->is_escalated);
         $this->assertFalse($fresh->refresh()->is_escalated);
         $this->assertDatabaseHas('ticket_logs', ['ticket_id' => $ticket->id, 'status_sesudah' => 'open']);
-        Queue::assertPushed(\App\Jobs\SendTicketNotification::class);
+        Queue::assertPushed(SendTicketNotification::class);
         $this->assertDatabaseHas('email_notifications', ['user_id' => $manajemen->id, 'tipe' => 'eskalasi']);
     }
 
     public function test_schedule_is_registered_every_thirty_minutes(): void
     {
-        $schedule = app(\Illuminate\Console\Scheduling\Schedule::class)->events();
+        $schedule = app(Schedule::class)->events();
 
         $this->assertTrue(collect($schedule)->contains(
             fn ($event) => str_contains($event->command, 'tickets:escalate-critical')
@@ -277,5 +279,3 @@ class ManagementFeaturesTest extends TestCase
         ));
     }
 }
-
-

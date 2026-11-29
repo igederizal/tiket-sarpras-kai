@@ -4,6 +4,7 @@ namespace App\Exports\Sheets;
 
 use App\Models\TicketLog;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -16,12 +17,12 @@ class LogAktivitasSheet extends BaseSheet implements FromCollection, WithHeading
         return 'Log Aktivitas';
     }
 
-    public function collection(): \Illuminate\Support\Enumerable
+    public function collection(): Enumerable
     {
         return TicketLog::query()
             ->with(['ticket:id,nomor_tiket', 'user:id,nama_lengkap,nipp,role'])
             ->when(
-                $this->user->role !== 'manajemen',
+                ! $this->user->hasAllUnitsAccess(),
                 fn (Builder $q) => $q->whereHas('ticket', fn (Builder $t) => $t->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $this->user->unit_kerja_id)))
             )
             ->orderByDesc('id')
@@ -60,4 +61,3 @@ class LogAktivitasSheet extends BaseSheet implements FromCollection, WithHeading
         ];
     }
 }
-

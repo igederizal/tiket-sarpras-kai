@@ -67,7 +67,7 @@ class SecurityAndImprovementsTest extends TestCase
     {
         $unit = $this->unit();
         $admin = $this->user('10001', 'admin', $unit);
-        $manajemen = $this->user('30001', 'manajemen', $this->unit('PUSAT', 'pusat'));
+        $manajemen = $this->user('30001', 'management', $this->unit('PUSAT', 'pusat'));
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
 
@@ -82,16 +82,16 @@ class SecurityAndImprovementsTest extends TestCase
             'dampak_operasi' => 'normal',
         ]);
 
-        // Jumping directly from open -> resolved must fail
+        // Closing before work starts is an invalid transition.
         $this->expectException(TicketActionException::class);
-        $service->transition($admin, $ticket, 'resolved');
+        $service->transition($admin, $ticket, 'closed', ['catatan' => 'Selesai']);
     }
 
-    public function test_manajemen_can_reopen_resolved_ticket_across_units(): void
+    public function test_management_cannot_close_or_reopen_ticket(): void
     {
         $unit = $this->unit();
         $pusat = $this->unit('PUSAT', 'pusat');
-        $manajemen = $this->user('30001', 'manajemen', $pusat);
+        $manajemen = $this->user('30001', 'management', $pusat);
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
 
@@ -104,17 +104,11 @@ class SecurityAndImprovementsTest extends TestCase
             'dampak_operasi' => 'normal',
         ]);
 
-        $service->transition($tka, $ticket, 'in_progress');
-        $service->transition($tka, $ticket, 'resolved', ['catatan' => 'Sudah dilumasi']);
-
+        $service->transition($tka, $ticket, 'on_progress');
         $this->actingAs($manajemen)->patch("/tiket/{$ticket->id}/status", [
-            'status_tiket' => 'in_progress',
-            'catatan' => 'Masih macet saat uji coba',
-        ])->assertRedirect();
-
-        $ticket->refresh();
-        $this->assertSame('in_progress', $ticket->status_tiket);
-        $this->assertNull($ticket->waktu_resolved);
+            'status_tiket' => 'pending', 'keterangan_pending' => 'Menunggu persetujuan',
+        ])->assertSessionHasErrors('tiket');
+        $this->assertSame('on_progress', $ticket->refresh()->status_tiket);
     }
 
     public function test_handover_queues_notification_for_target_technician(): void
@@ -133,7 +127,7 @@ class SecurityAndImprovementsTest extends TestCase
             'urgensi' => 'low',
             'dampak_operasi' => 'normal',
         ]);
-        $service->transition($tkaA, $ticket, 'in_progress');
+        $service->transition($tkaA, $ticket, 'on_progress');
         $service->handover($tkaA, $ticket, $tkaB->id, 'Cek kabel utama');
 
         $this->assertDatabaseHas('email_notifications', [
@@ -143,7 +137,7 @@ class SecurityAndImprovementsTest extends TestCase
         ]);
     }
 
-    public function test_admin_inspection_and_qr_authorization_are_unit_scoped(): void
+    public function test_admin_can_access_inspections_and_qr_across_units(): void
     {
         $unitA = $this->unit('DEPO-A');
         $unitB = $this->unit('DEPO-B');
@@ -172,8 +166,43 @@ class SecurityAndImprovementsTest extends TestCase
         ]);
 
         $this->actingAs($adminA)->get("/inspeksi/{$inspeksiA->id}")->assertOk();
-        $this->actingAs($adminA)->get("/inspeksi/{$inspeksiB->id}")->assertForbidden();
-        $this->actingAs($adminA)->get('/aset/cetak-qr?ids[]='.$assetB->id)->assertForbidden();
+        $this->actingAs($adminA)->get("/inspeksi/{$inspeksiB->id}")->assertOk();
+        $this->actingAs($adminA)->get('/aset/cetak-qr?ids[]='.$assetB->id)->assertOk();
+    }
+
+    public function test_unit_roles_cannot_access_other_unit_data(): void
+    {
+        Queue::fake();
+        $unitA = $this->unit('DEPO-A');
+        $unitB = $this->unit('DEPO-B');
+        $tkaA = $this->user('20001', 'tka', $unitA);
+        $tkaB = $this->user('20002', 'tka', $unitB);
+        $assetA = $this->asset($unitA, 'LOK-A');
+        $assetB = $this->asset($unitB, 'LOK-B');
+        $ticketA = app(TicketService::class)->create($tkaA, $assetA, [
+            'judul_keluhan' => 'Masalah unit A', 'deskripsi_temuan' => 'Temuan A', 'lokasi_temuan' => 'Depo A',
+            'urgensi' => 'medium', 'dampak_operasi' => 'normal',
+        ]);
+        $ticketB = app(TicketService::class)->create($tkaB, $assetB, [
+            'judul_keluhan' => 'Masalah unit B', 'deskripsi_temuan' => 'Temuan B', 'lokasi_temuan' => 'Depo B',
+            'urgensi' => 'medium', 'dampak_operasi' => 'normal',
+        ]);
+        $inspectionB = InspeksiRutin::query()->create([
+            'nomor_inspeksi' => 'INS-20261125-0002', 'aset_id' => $assetB->id, 'tka_id' => $tkaB->id,
+            'tanggal_inspeksi' => today(), 'shift' => 'pagi', 'status' => 'selesai',
+        ]);
+
+        foreach ([$tkaA, $this->user('40001', 'kupt', $unitA), $this->user('50001', 'dc', $unitA)] as $user) {
+            $this->actingAs($user)->get('/aset')->assertSee('LOK-A')->assertDontSee('LOK-B');
+            $this->actingAs($user)->get('/tiket')->assertSee($ticketA->nomor_tiket)->assertDontSee($ticketB->nomor_tiket);
+            $this->actingAs($user)->get('/inspeksi')->assertDontSee($inspectionB->nomor_inspeksi);
+            $this->actingAs($user)->get("/aset/{$assetB->id}")->assertForbidden();
+            $this->actingAs($user)->get("/scan/{$assetB->qr_token}")->assertForbidden();
+            $this->actingAs($user)->get("/tiket/{$ticketB->id}")->assertForbidden();
+            $this->actingAs($user)->get("/inspeksi/{$inspectionB->id}")->assertForbidden();
+            $this->actingAs($user)->get('/api/aset/autocomplete?q=LOK')->assertJsonMissing(['kode_sarpras' => 'LOK-B']);
+            $this->actingAs($user)->get('/')->assertOk()->assertDontSee($ticketB->nomor_tiket);
+        }
     }
 
     public function test_login_rate_limiter_blocks_after_five_failed_attempts(): void
@@ -204,7 +233,7 @@ class SecurityAndImprovementsTest extends TestCase
         $this->assertTrue(Hash::check('baru123456', $tka->refresh()->password));
     }
 
-    public function test_admin_can_create_and_edit_asset_in_own_unit(): void
+    public function test_admin_can_create_and_edit_asset_across_units(): void
     {
         $unitA = $this->unit('DEPO-A');
         $unitB = $this->unit('DEPO-B');
@@ -216,12 +245,12 @@ class SecurityAndImprovementsTest extends TestCase
             'kode_sarpras' => 'K3-01',
             'nama_aset' => 'Kereta Ekonomi 01',
             'kategori_id' => $kategori->id,
-            'unit_induk_id' => $unitB->id, // should be forced to unitA
+            'unit_induk_id' => $unitB->id,
             'status_kondisi' => 'bagus',
         ])->assertRedirect();
 
         $created = AsetSarpras::query()->where('kode_sarpras', 'K3-01')->firstOrFail();
-        $this->assertSame($unitA->id, (int) $created->unit_induk_id);
+        $this->assertSame($unitB->id, (int) $created->unit_induk_id);
 
         $this->actingAs($adminA)->patch("/aset/{$created->id}", [
             'kode_sarpras' => 'K3-01',
@@ -232,7 +261,7 @@ class SecurityAndImprovementsTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame('afkir', $created->refresh()->status_kondisi);
-        $this->actingAs($adminA)->get("/aset/{$assetB->id}/edit")->assertForbidden();
+        $this->actingAs($adminA)->get("/aset/{$assetB->id}/edit")->assertOk();
     }
 
     public function test_reports_support_date_and_status_filters(): void

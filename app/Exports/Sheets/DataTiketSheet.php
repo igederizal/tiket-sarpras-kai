@@ -37,7 +37,7 @@ class DataTiketSheet extends BaseSheet implements FromCollection, WithHeadings, 
                 'teknisi:id,nama_lengkap,nipp',
                 'adminVerifikator:id,nama_lengkap',
             ])
-            ->when($this->user->role !== 'manajemen', fn (Builder $q) => $q->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $this->user->unit_kerja_id)))
+            ->when(! $this->user->hasAllUnitsAccess(), fn (Builder $q) => $q->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $this->user->unit_kerja_id)))
             ->when(! empty($this->filters['dari']), fn (Builder $q) => $q->whereDate('created_at', '>=', $this->filters['dari']))
             ->when(! empty($this->filters['sampai']), fn (Builder $q) => $q->whereDate('created_at', '<=', $this->filters['sampai']))
             ->when(! empty($this->filters['status']), fn (Builder $q) => $q->where('status_tiket', $this->filters['status']))
@@ -63,7 +63,6 @@ class DataTiketSheet extends BaseSheet implements FromCollection, WithHeadings, 
             'Batas SLA',
             'Waktu Assigned',
             'Waktu Mulai',
-            'Waktu Resolved',
             'Waktu Closed',
             'Durasi Kerja (jam)',
             'Durasi Total (jam)',
@@ -75,21 +74,15 @@ class DataTiketSheet extends BaseSheet implements FromCollection, WithHeadings, 
 
     public function map($ticket): array
     {
-        $durasiKerja = ($ticket->waktu_mulai_kerja && $ticket->waktu_resolved)
-            ? round($ticket->waktu_mulai_kerja->diffInMinutes($ticket->waktu_resolved) / 60, 2)
+        $durasiKerja = ($ticket->waktu_mulai_kerja && $ticket->waktu_closed)
+            ? round($ticket->waktu_mulai_kerja->diffInMinutes($ticket->waktu_closed) / 60, 2)
             : null;
 
-        $durasiTotal = $ticket->waktu_resolved
-            ? round($ticket->created_at->diffInMinutes($ticket->waktu_resolved) / 60, 2)
+        $durasiTotal = $ticket->waktu_closed
+            ? round($ticket->created_at->diffInMinutes($ticket->waktu_closed) / 60, 2)
             : null;
 
-        $terlampaui = false;
-
-        if ($ticket->batas_sla) {
-            $terlampaui = in_array($ticket->status_tiket, ['closed', 'rejected'], true)
-                ? (($ticket->waktu_resolved ?? $ticket->waktu_closed) > $ticket->batas_sla)
-                : (now() > $ticket->batas_sla);
-        }
+        $terlampaui = $ticket->isSlaBreached();
 
         return [
             $ticket->nomor_tiket,
@@ -107,7 +100,6 @@ class DataTiketSheet extends BaseSheet implements FromCollection, WithHeadings, 
             $ticket->batas_sla?->format('Y-m-d H:i'),
             $ticket->waktu_assigned?->format('Y-m-d H:i'),
             $ticket->waktu_mulai_kerja?->format('Y-m-d H:i'),
-            $ticket->waktu_resolved?->format('Y-m-d H:i'),
             $ticket->waktu_closed?->format('Y-m-d H:i'),
             $durasiKerja,
             $durasiTotal,

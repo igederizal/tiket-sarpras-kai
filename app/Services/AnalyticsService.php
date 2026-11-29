@@ -16,7 +16,7 @@ class AnalyticsService
     public function assets(User $user): Builder
     {
         return AsetSarpras::query()->when(
-            $user->role !== 'manajemen',
+            ! $user->hasAllUnitsAccess(),
             fn (Builder $q) => $q->where('unit_induk_id', $user->unit_kerja_id),
         );
     }
@@ -24,7 +24,7 @@ class AnalyticsService
     public function tickets(User $user): Builder
     {
         return Ticket::query()->when(
-            $user->role !== 'manajemen',
+            ! $user->hasAllUnitsAccess(),
             fn (Builder $q) => $q->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $user->unit_kerja_id)),
         )->when($user->role === 'tka', fn (Builder $q) => $q->where('teknisi_id', $user->id));
     }
@@ -138,7 +138,7 @@ class AnalyticsService
     public function topAssets(User $user, int $limit = 10): array
     {
         return $this->tickets($user)
-            ->select(['aset_id', DB::raw('COUNT(*) as jumlah'), DB::raw("SUM(CASE WHEN status_tiket NOT IN ('closed','rejected') THEN 1 ELSE 0 END) as aktif")])
+            ->select(['aset_id', DB::raw('COUNT(*) as jumlah'), DB::raw("SUM(CASE WHEN status_tiket != 'closed' THEN 1 ELSE 0 END) as aktif")])
             ->groupBy('aset_id')
             ->orderByDesc('jumlah')
             ->limit($limit)
@@ -155,14 +155,14 @@ class AnalyticsService
     }
 
     /**
-     * Tiket yang tertahan menunggu suku cadang (pending part).
+     * Tiket yang tertahan dengan alasan pending.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function pendingPartTickets(User $user, int $limit = 20): array
+    public function pendingTickets(User $user, int $limit = 20): array
     {
         $tickets = $this->tickets($user)
-            ->where('status_tiket', 'pending_part')
+            ->where('status_tiket', 'pending')
             ->with([
                 'aset:id,kode_sarpras,nama_aset,unit_induk_id',
                 'aset.unitInduk:id,nama_unit',
@@ -178,7 +178,7 @@ class AnalyticsService
 
         $sejak = TicketLog::query()
             ->whereIn('ticket_id', $tickets->pluck('id'))
-            ->where('status_sesudah', 'pending_part')
+            ->whereIn('status_sesudah', ['pending', 'pending_part'])
             ->selectRaw('ticket_id, MAX(created_at) as waktu')
             ->groupBy('ticket_id')
             ->pluck('waktu', 'ticket_id');
@@ -196,7 +196,7 @@ class AnalyticsService
                 'nomor_tiket' => $ticket->nomor_tiket,
                 'kode_sarpras' => $ticket->aset?->kode_sarpras,
                 'nama_aset' => $ticket->aset?->nama_aset,
-                'keterangan' => $ticket->keterangan_pending_part,
+                'keterangan' => $ticket->keterangan_pending,
                 'unit' => $ticket->aset?->unitInduk?->nama_unit,
                 'teknisi' => $ticket->teknisi?->nama_lengkap,
                 'sejak' => $since->format('Y-m-d H:i'),
@@ -208,9 +208,9 @@ class AnalyticsService
         })->all();
     }
 
-    public function pendingPartCount(User $user): int
+    public function pendingCount(User $user): int
     {
-        return $this->tickets($user)->where('status_tiket', 'pending_part')->count();
+        return $this->tickets($user)->where('status_tiket', 'pending')->count();
     }
 
     /**
@@ -219,16 +219,17 @@ class AnalyticsService
     public function mttr(User $user): array
     {
         $resolved = $this->tickets($user)
-            ->whereNotNull('waktu_resolved')
+            ->where('status_tiket', 'closed')
+            ->whereNotNull('waktu_closed')
             ->whereNotNull('waktu_mulai_kerja')
-            ->get(['waktu_mulai_kerja', 'waktu_resolved', 'created_at']);
+            ->get(['waktu_mulai_kerja', 'waktu_closed', 'created_at']);
 
         if ($resolved->isEmpty()) {
             return ['akhir' => 0.0, 'dari_lapor' => 0.0, 'sampel' => 0, 'tercepat_jam' => 0.0, 'terlama_jam' => 0.0];
         }
 
-        $durasiKerja = $resolved->map(fn (Ticket $t) => $t->waktu_mulai_kerja->diffInMinutes($t->waktu_resolved) / 60);
-        $durasiTotal = $resolved->map(fn (Ticket $t) => $t->created_at->diffInMinutes($t->waktu_resolved) / 60);
+        $durasiKerja = $resolved->map(fn (Ticket $t) => $t->waktu_mulai_kerja->diffInMinutes($t->waktu_closed) / 60);
+        $durasiTotal = $resolved->map(fn (Ticket $t) => $t->created_at->diffInMinutes($t->waktu_closed) / 60);
 
         return [
             'akhir' => round($durasiKerja->avg(), 2),
@@ -256,13 +257,12 @@ class AnalyticsService
             'aset_afkir' => (clone $assets)->where('status_kondisi', 'afkir')->count(),
             'kesiapan_total' => $totalAssets > 0 ? round(($readyAssets / $totalAssets) * 100, 1) : 0.0,
             'tiket_total' => (clone $tickets)->count(),
-            'tiket_aktif' => (clone $tickets)->whereNotIn('status_tiket', ['closed', 'rejected'])->count(),
-            'tiket_critical_aktif' => (clone $tickets)->whereNotIn('status_tiket', ['closed', 'rejected'])->where('urgensi', 'critical')->count(),
+            'tiket_aktif' => (clone $tickets)->where('status_tiket', '!=', 'closed')->count(),
+            'tiket_critical_aktif' => (clone $tickets)->where('status_tiket', '!=', 'closed')->where('urgensi', 'critical')->count(),
             'tiket_eskalasi' => (clone $tickets)->where('is_escalated', true)->count(),
-            'tiket_resolved' => (clone $tickets)->where('status_tiket', 'resolved')->count(),
             'tiket_closed' => (clone $tickets)->where('status_tiket', 'closed')->count(),
             'sla_terlampaui' => (clone $tickets)
-                ->whereNotIn('status_tiket', ['closed', 'rejected', 'resolved'])
+                ->where('status_tiket', '!=', 'closed')
                 ->whereNotNull('batas_sla')
                 ->where('batas_sla', '<', now())
                 ->count(),

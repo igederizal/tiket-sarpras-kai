@@ -39,10 +39,10 @@ class UserFactory extends Factory
         ]);
     }
 
-    public function manajemen(): static
+    public function management(): static
     {
         return $this->state(fn (array $attributes) => [
-            'role' => 'manajemen',
+            'role' => 'management',
             'spesialisasi_tka' => null,
         ]);
     }

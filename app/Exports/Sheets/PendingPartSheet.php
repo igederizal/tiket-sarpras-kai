@@ -13,12 +13,12 @@ class PendingPartSheet extends BaseSheet implements FromCollection, WithHeadings
 {
     public function title(): string
     {
-        return 'Pending Part';
+        return 'Pending';
     }
 
     public function collection(): Collection
     {
-        return collect((new AnalyticsService)->pendingPartTickets($this->user, 500));
+        return collect((new AnalyticsService)->pendingTickets($this->user, 500));
     }
 
     public function headings(): array
@@ -28,7 +28,7 @@ class PendingPartSheet extends BaseSheet implements FromCollection, WithHeadings
             'Kode Sarpras',
             'Nama Aset',
             'Unit Kerja',
-            'Keterangan Pending Part',
+            'Keterangan Pending',
             'Teknisi',
             'Tertahan Sejak',
             'Durasi (hari)',

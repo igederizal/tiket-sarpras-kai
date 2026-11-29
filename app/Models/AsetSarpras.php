@@ -58,4 +58,9 @@ class AsetSarpras extends Model
     {
         return $this->hasMany(InspeksiRutin::class, 'aset_id');
     }
+
+    public function formasiKereta(): HasMany
+    {
+        return $this->hasMany(FormasiKereta::class, 'aset_sarpras_id');
+    }
 }

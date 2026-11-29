@@ -13,20 +13,19 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 class LaporanMultiSheet implements Export, WithMultipleSheets
 {
     /**
-     * @param array<string, mixed> $filters
+     * @param  array<string, mixed>  $filters
      */
     public function __construct(
         private readonly User $user,
         private readonly array $filters = [],
-    ) {
-    }
+    ) {}
 
     public function sheets(): array
     {
         return [
             'Rekap Kondisi Aset' => new RekapKondisiAsetSheet($this->user),
             'Data Tiket & SLA' => new DataTiketSheet($this->user, $this->filters),
-            'Pending Part' => new PendingPartSheet($this->user),
+            'Pending' => new PendingPartSheet($this->user),
             'Log Aktivitas' => new LogAktivitasSheet($this->user),
         ];
     }

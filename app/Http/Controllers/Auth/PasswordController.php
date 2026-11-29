@@ -24,6 +24,7 @@ class PasswordController extends Controller
 
         $request->user()->forceFill([
             'password' => Hash::make($data['password']),
+            'must_change_password' => false,
         ])->save();
 
         return back()->with('status', 'Password Anda berhasil diperbarui.');

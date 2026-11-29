@@ -158,7 +158,7 @@ class OperationalFeaturesTest extends TestCase
     {
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
-        $manajemen = $this->user('30001', 'manajemen', $unit, 'manajemen123');
+        $manajemen = $this->user('30001', 'management', $unit, 'manajemen123');
         $asset = $this->asset($unit);
 
         $this->actingAs($tka)->get('/aset/template-import')->assertForbidden();
@@ -173,7 +173,7 @@ class OperationalFeaturesTest extends TestCase
     public function test_manajemen_can_import_assets_from_excel(): void
     {
         $pusat = $this->unit('PUSAT', 'pusat');
-        $manajemen = $this->user('30001', 'manajemen', $pusat, 'manajemen123');
+        $manajemen = $this->user('30001', 'management', $pusat, 'manajemen123');
         $this->kategori('LOK');
 
         $rows = [
@@ -313,7 +313,7 @@ class OperationalFeaturesTest extends TestCase
     {
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
-        $manajemen = $this->user('30001', 'manajemen', $unit, 'manajemen123');
+        $manajemen = $this->user('30001', 'management', $unit, 'manajemen123');
 
         foreach ([$tka, $manajemen] as $user) {
             $this->actingAs($user)->get('/admin/users')->assertForbidden();
@@ -322,10 +322,10 @@ class OperationalFeaturesTest extends TestCase
         }
     }
 
-    public function test_pending_part_tickets_shown_on_management_dashboard_and_excel(): void
+    public function test_pending_tickets_shown_on_management_dashboard_and_excel(): void
     {
         $pusat = $this->unit('PUSAT', 'pusat');
-        $manajemen = $this->user('30001', 'manajemen', $pusat, 'manajemen123');
+        $manajemen = $this->user('30001', 'management', $pusat, 'manajemen123');
         $admin = $this->user('10001', 'admin', $pusat);
         $tka = $this->user('20001', 'tka', $pusat);
         $asset = $this->asset($pusat);
@@ -341,16 +341,17 @@ class OperationalFeaturesTest extends TestCase
 
         $ticket = Ticket::query()->firstOrFail();
 
+        $this->actingAs($tka)->patch('/tiket/'.$ticket->id.'/status', ['status_tiket' => 'on_progress'])->assertSessionHasNoErrors();
         $this->actingAs($tka)->patch('/tiket/'.$ticket->id.'/status', [
-            'status_tiket' => 'pending_part',
-            'keterangan_pending_part' => 'Menunggu bearing SKF 6208 dari gudang pusat.',
-        ])->assertRedirect();
+            'status_tiket' => 'pending',
+            'keterangan_pending' => 'Menunggu bearing SKF 6208 dari gudang pusat.',
+        ])->assertSessionHasNoErrors()->assertRedirect();
 
-        $this->assertSame('pending_part', $ticket->refresh()->status_tiket);
+        $this->assertSame('pending', $ticket->refresh()->status_tiket);
 
         $this->actingAs($manajemen)->get('/')
             ->assertOk()
-            ->assertSee('Daftar Tiket Tertahan Suku Cadang')
+            ->assertSee('Daftar Tiket Pending')
             ->assertSee($ticket->nomor_tiket)
             ->assertSee('Menunggu bearing SKF 6208');
 

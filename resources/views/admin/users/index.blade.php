@@ -10,8 +10,31 @@
             <h1 class="kai-page-title mt-1">Manajemen Pengguna</h1>
             <p class="kai-page-subtitle">Kelola hak akses, status akun, dan penempatan unit kerja petugas.</p>
         </div>
-        <a href="{{ route('admin.users.create') }}" class="kai-btn kai-btn-primary"><span class="text-base leading-none">+</span> Tambah Pengguna</a>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ route('admin.users.create') }}" class="kai-btn kai-btn-primary"><span class="text-base leading-none">+</span> Tambah Pengguna</a>
+            <a href="{{ route('admin.users.template-import') }}" class="kai-btn kai-btn-dark">Unduh Template Excel</a>
+        </div>
     </div>
+
+    @if (session('import_errors'))
+        <section class="kai-card p-4">
+            <h2 class="text-sm font-bold text-rose-700">Baris impor yang ditolak</h2>
+            <ul class="mt-2 space-y-1 text-sm text-slate-700">
+                @foreach (session('import_errors') as $error)
+                    <li>Baris {{ $error['baris'] }}: {{ $error['alasan'] }}</li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
+    <form method="POST" action="{{ route('admin.users.import') }}" enctype="multipart/form-data" class="kai-card flex flex-wrap items-end gap-2 p-4">
+        @csrf
+        <label class="kai-label min-w-64 flex-1">Impor Pengguna dari Excel
+            <input type="file" name="file" accept=".xlsx,.xls,.csv" required class="kai-field">
+        </label>
+        <button class="kai-btn kai-btn-primary">Impor</button>
+        @error('file') <p class="text-xs text-rose-600">{{ $message }}</p> @enderror
+    </form>
 
     <form method="GET" action="{{ route('admin.users.index') }}" class="kai-card flex flex-wrap gap-2 p-3">
         <input name="q" value="{{ request('q') }}" placeholder="Cari NIPP, nama, atau email"

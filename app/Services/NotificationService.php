@@ -16,7 +16,7 @@ class NotificationService
             return;
         }
 
-        $recipients = $this->recipients('manajemen', $ticket);
+        $recipients = $this->recipients('management', $ticket);
         $admins = $this->recipients('admin', $ticket);
 
         foreach ($recipients->merge($admins)->unique('id') as $user) {
@@ -37,21 +37,21 @@ class NotificationService
             "Tiket {$ticket->nomor_tiket} telah ditugaskan kepada Anda. Segera periksa detail temuan dan mulai pengerjaan.");
     }
 
-    public function ticketResolved(Ticket $ticket): void
+    public function ticketClosed(Ticket $ticket): void
     {
         $recipients = $this->recipients('admin', $ticket)
-            ->merge($this->recipients('manajemen', $ticket))
+            ->merge($this->recipients('management', $ticket))
             ->merge($ticket->pelapor ? collect([$ticket->pelapor]) : collect());
 
         foreach ($recipients->unique('id') as $user) {
-            $this->send($ticket, $user, 'resolved', 'Tiket selesai dikerjakan (resolved)',
-                "Tiket {$ticket->nomor_tiket} pada aset {$ticket->aset?->kode_sarpras} telah ditandai resolved oleh {$ticket->teknisi?->nama_lengkap}. Menunggu verifikasi akhir admin.");
+            $this->send($ticket, $user, 'closed', 'Tiket ditutup',
+                "Tiket {$ticket->nomor_tiket} pada aset {$ticket->aset?->kode_sarpras} telah selesai dan ditutup.");
         }
     }
 
     public function ticketEscalated(Ticket $ticket, int $jam): void
     {
-        foreach ($this->recipients('manajemen', $ticket) as $user) {
+        foreach ($this->recipients('management', $ticket) as $user) {
             $this->send($ticket, $user, 'eskalasi', 'Eskalasi SLA tiket critical',
                 "Tiket critical {$ticket->nomor_tiket} sudah berstatus open lebih dari {$jam} jam dan belum ditangani. Tiket telah ditandai eskalaasi dan membutuhkan tindakan manajemen.");
         }

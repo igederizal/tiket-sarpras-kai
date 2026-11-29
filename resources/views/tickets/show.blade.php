@@ -26,20 +26,31 @@
                 ['Lokasi', $ticket->lokasi_temuan],
                 ['Batas SLA', $ticket->batas_sla?->format('d M Y H:i') ?? '-'],
                 ['Mulai kerja', $ticket->waktu_mulai_kerja?->format('d M Y H:i') ?? '-'],
-                ['Selesai dikerjakan (resolved)', $ticket->waktu_resolved?->format('d M Y H:i') ?? '-'],
-                ['Diverifikasi / ditutup', $ticket->waktu_closed?->format('d M Y H:i') ?? '-'],
+                ['Ditutup', $ticket->waktu_closed?->format('d M Y H:i') ?? '-'],
             ] as $row)
                 <div>
                     <dt class="text-xs uppercase text-slate-400">{{ $row[0] }}</dt>
                     <dd class="font-medium text-slate-700">{{ $row[1] }}</dd>
                 </div>
             @endforeach
+            @if ($ticket->nomor_ka || $ticket->nama_ka || $ticket->nomor_sarana)
+                <div>
+                    <dt class="text-xs uppercase text-slate-400">KA / sarana</dt>
+                    <dd class="font-medium text-slate-700">
+                        {{ trim(($ticket->nomor_ka ?? '').' '.($ticket->nama_ka ?? '')) ?: '-' }}
+                        @if ($ticket->nomor_sarana) · {{ $ticket->nomor_sarana }} @endif
+                    </dd>
+                </div>
+            @endif
         </dl>
 
         <div class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{{ $ticket->deskripsi_temuan }}</div>
 
-        @if ($ticket->keterangan_pending_part)
-            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Pending part: {{ $ticket->keterangan_pending_part }}</p>
+        @if ($ticket->keterangan_pending)
+            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Keterangan pending: {{ $ticket->keterangan_pending }}</p>
+        @endif
+        @if ($ticket->catatan_perbaikan)
+            <p class="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Catatan perbaikan: {{ $ticket->catatan_perbaikan }}</p>
         @endif
         @if ($ticket->alasan_penolakan)
             <p class="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">Alasan penolakan: {{ $ticket->alasan_penolakan }}</p>
@@ -65,25 +76,60 @@
 
     @php
         $nextStep = match ($ticket->status_tiket) {
-            'open' => 'Admin menugaskan tiket kepada teknisi atau menolak laporan.',
-            'assigned' => 'Teknisi yang ditugaskan memulai pekerjaan dengan mengubah status ke In progress.',
-            'in_progress' => 'Teknisi melanjutkan pekerjaan, memilih Pending part jika menunggu suku cadang, atau Resolved setelah selesai.',
-            'pending_part' => 'Teknisi melanjutkan pekerjaan saat suku cadang tersedia atau menandai Resolved jika pekerjaan sudah selesai.',
-            'resolved' => 'Admin atau manajemen memverifikasi hasil dan memilih Closed, atau mengembalikan tiket ke In progress.',
-            'closed' => 'Tiket telah diverifikasi dan ditutup.',
-            'rejected' => 'Tiket telah ditolak.',
+            'open' => 'Teknisi memulai pekerjaan atau menutup tiket.',
+            'on_progress' => 'Teknisi melanjutkan pekerjaan, memilih Pending jika tertahan, atau menutup tiket.',
+            'pending' => 'Teknisi melanjutkan pekerjaan atau menutup tiket.',
+            'closed' => 'Tiket telah ditutup.',
             default => 'Periksa riwayat tiket untuk informasi lebih lanjut.',
         };
     @endphp
     <section class="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
         <h2 class="font-bold">Langkah berikutnya</h2>
         <p class="mt-1">{{ $nextStep }}</p>
-        @if (empty($availableTransitions) && ! in_array($ticket->status_tiket, ['closed', 'rejected'], true))
+        @if (empty($availableTransitions) && $ticket->status_tiket !== 'closed')
             <p class="mt-1 text-xs">Tidak ada perubahan status yang tersedia untuk akun Anda saat ini.</p>
         @endif
     </section>
 
-    @if (! empty($availableTransitions))
+    @if ($canClaim)
+        <section class="kai-card p-4">
+            <h2 class="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Ambil Tiket</h2>
+            <p class="mb-3 text-sm text-slate-500">Tiket ini belum bertuan. Ambil jika Anda akan menangani sendiri.</p>
+            <form method="POST" action="{{ route('tickets.claim', $ticket) }}">
+                @csrf
+                <button class="kai-btn kai-btn-primary">Ambil tiket</button>
+            </form>
+        </section>
+    @endif
+
+    @if ($canAssign)
+        <section class="kai-card p-4">
+            <h2 class="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Tugaskan Teknisi</h2>
+            <form method="POST" action="{{ route('tickets.assign', $ticket) }}" class="space-y-3">
+                @csrf
+                <select name="teknisi_id" required class="kai-field">
+                    <option value="">Pilih TKA aktif di unit</option>
+                    @foreach ($teknisiList as $teknisi)
+                        <option value="{{ $teknisi->id }}">{{ $teknisi->nama_lengkap }} ({{ $teknisi->nipp }})</option>
+                    @endforeach
+                </select>
+                <button class="kai-btn kai-btn-primary">{{ $ticket->teknisi_id ? 'Tugaskan ulang' : 'Tugaskan' }}</button>
+            </form>
+        </section>
+    @endif
+
+    @if ($canReopen)
+        <section class="kai-card p-4">
+            <h2 class="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Buka Kembali Tiket</h2>
+            <form method="POST" action="{{ route('tickets.reopen', $ticket) }}" class="space-y-3">
+                @csrf
+                <textarea name="alasan_pembukaan" rows="3" required maxlength="2000" placeholder="Alasan pembukaan kembali" class="kai-field"></textarea>
+                <button class="kai-btn kai-btn-primary">Buka kembali</button>
+            </form>
+        </section>
+    @endif
+
+    @if (! empty(array_diff($availableTransitions, ['claim', 'assign', 'reopen'])))
         <section class="kai-card p-4">
             <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-600">Ubah status</h2>
             <form method="POST" action="{{ route('tickets.status', $ticket) }}" enctype="multipart/form-data"
@@ -94,38 +140,26 @@
                 <div class="grid gap-3 sm:grid-cols-2">
                     <select name="status_tiket" x-model="status" required class="rounded-lg border border-slate-300 px-3 py-2.5 text-sm">
                         @foreach ($availableTransitions as $transition)
+                            @if (! in_array($transition, ['claim', 'assign', 'reopen'], true))
                             <option value="{{ $transition }}">{{ match ($transition) {
-                                'assigned' => 'Assigned (tugaskan / alihkan)',
-                                'in_progress' => $ticket->status_tiket === 'resolved' ? 'In progress (Reopen)' : 'In progress',
-                                'pending_part' => 'Pending part',
-                                'resolved' => 'Resolved',
-                                'closed' => 'Closed (verifikasi akhir)',
-                                'rejected' => 'Rejected',
+                                'on_progress' => 'On Progress',
+                                'pending' => 'Pending',
+                                'closed' => 'Closed',
                             } }}</option>
+                            @endif
                         @endforeach
                     </select>
-                    <input name="catatan" placeholder="Catatan aktivitas" class="rounded-lg border border-slate-300 px-3 py-2.5 text-sm">
+                    <input name="catatan" x-bind:required="status === 'closed'" placeholder="Catatan perbaikan (wajib saat ditutup)" class="rounded-lg border border-slate-300 px-3 py-2.5 text-sm">
                 </div>
-                @if (auth()->user()->role === 'admin')
-                    <div x-show="status === 'assigned'" x-cloak>
-                        <select name="teknisi_id" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm">
-                            <option value="">Pilih teknisi TKA</option>
-                            @foreach ($teknisiList as $teknisi)
-                                <option value="{{ $teknisi->id }}" @selected((int) $ticket->teknisi_id === (int) $teknisi->id)>{{ $teknisi->nama_lengkap }} ({{ $teknisi->nipp }})</option>
-                            @endforeach
-                        </select>
-                    </div>
-                @endif
-                <div x-show="status === 'pending_part'" x-cloak><input name="keterangan_pending_part" placeholder="Keterangan pending part" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></div>
-                <div x-show="status === 'rejected'" x-cloak><input name="alasan_penolakan" placeholder="Alasan penolakan" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></div>
-                <input x-ref="foto" id="foto_akhir" name="foto_akhir" type="file" accept="image/*" capture="environment"
+                <div x-show="status === 'pending'" x-cloak><input name="keterangan_pending" x-bind:required="status === 'pending'" placeholder="Keterangan pending" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"></div>
+                <input x-ref="foto" id="foto_akhir" name="foto_akhir" type="file" accept="image/*" capture="environment" x-bind:required="status === 'closed'"
                        class="w-full rounded-lg border border-dashed border-slate-300 px-3 py-2.5 text-sm">
                 <button x-bind:disabled="busy" class="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">Simpan status</button>
             </form>
         </section>
     @endif
 
-    @if (auth()->user()->role === 'tka' && $ticket->status_tiket === 'in_progress' && (int) $ticket->teknisi_id === auth()->id())
+    @if (auth()->user()->role === 'tka' && $ticket->status_tiket === 'on_progress' && (int) $ticket->teknisi_id === auth()->id())
         <section class="kai-card p-4">
             <h2 class="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Oper Shift (Handover)</h2>
             @if ($teknisiList->isEmpty())

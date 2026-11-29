@@ -29,7 +29,6 @@ Alpine.data('ticketForm', (config) => ({
         judul_keluhan: '',
         deskripsi_temuan: '',
         lokasi_temuan: '',
-        urgensi: 'medium',
         dampak_operasi: 'normal',
     },
     selectedAsset: null,
@@ -89,7 +88,7 @@ Alpine.data('ticketForm', (config) => ({
 
         this.form.aset_id = this.select.getValue();
 
-        ['judul_keluhan', 'deskripsi_temuan', 'lokasi_temuan', 'urgensi', 'dampak_operasi'].forEach((field) => {
+        ['judul_keluhan', 'deskripsi_temuan', 'lokasi_temuan', 'dampak_operasi'].forEach((field) => {
             this.$watch('form.' + field, () => this.queueDraft());
         });
 
@@ -262,8 +261,14 @@ Alpine.data('ticketForm', (config) => ({
         data.append('judul_keluhan', this.form.judul_keluhan || '');
         data.append('deskripsi_temuan', this.form.deskripsi_temuan || '');
         data.append('lokasi_temuan', this.form.lokasi_temuan || '');
-        data.append('urgensi', this.form.urgensi || 'medium');
         data.append('dampak_operasi', this.form.dampak_operasi || 'normal');
+
+        ['kereta_api_id', 'nomor_ka', 'nama_ka', 'nomor_sarana', 'sarana_manual'].forEach((field) => {
+            const input = this.$el.querySelector('input[type="hidden"][name="' + field + '"]');
+            if (input && input.value !== '') {
+                data.append(field, input.value);
+            }
+        });
 
         if (this.confirmDuplicate) {
             data.append('konfirmasi_duplikat', '1');

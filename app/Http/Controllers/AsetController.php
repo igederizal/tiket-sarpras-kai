@@ -27,7 +27,7 @@ class AsetController extends Controller
 
         $assets = AsetSarpras::query()
             ->with(['kategori:id,nama_kategori', 'unitInduk:id,nama_unit'])
-            ->when($user->role !== 'manajemen', fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = $request->string('q')->toString();
                 $q->where(fn ($inner) => $inner
@@ -51,7 +51,7 @@ class AsetController extends Controller
         $user = $request->user();
         $data = $this->validateAsset($request);
 
-        if ($user->role !== 'manajemen') {
+        if (! $user->hasAllUnitsAccess()) {
             $data['unit_induk_id'] = $user->unit_kerja_id;
         }
 
@@ -65,7 +65,7 @@ class AsetController extends Controller
     public function edit(Request $request, AsetSarpras $aset): View
     {
         $user = $request->user();
-        abort_unless($user->role === 'manajemen' || (int) $aset->unit_induk_id === (int) $user->unit_kerja_id, 403);
+        abort_unless($user->hasAllUnitsAccess() || (int) $aset->unit_induk_id === (int) $user->unit_kerja_id, 403);
 
         return view('aset.edit', $this->formOptions($request, $aset));
     }
@@ -73,11 +73,11 @@ class AsetController extends Controller
     public function update(Request $request, AsetSarpras $aset): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->role === 'manajemen' || (int) $aset->unit_induk_id === (int) $user->unit_kerja_id, 403);
+        abort_unless($user->hasAllUnitsAccess() || (int) $aset->unit_induk_id === (int) $user->unit_kerja_id, 403);
 
         $data = $this->validateAsset($request, $aset);
 
-        if ($user->role !== 'manajemen') {
+        if (! $user->hasAllUnitsAccess()) {
             $data['unit_induk_id'] = $user->unit_kerja_id;
         }
 
@@ -99,7 +99,7 @@ class AsetController extends Controller
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
         ]);
 
-        $import = new AsetSarprasImport($request->user()->role === 'manajemen' ? null : $request->user()->unit_kerja_id);
+        $import = new AsetSarprasImport($request->user()->hasAllUnitsAccess() ? null : $request->user()->unit_kerja_id);
 
         try {
             Excel::import($import, $request->file('file'));
@@ -138,7 +138,7 @@ class AsetController extends Controller
         $assets = AsetSarpras::query()
             ->with(['kategori:id,nama_kategori', 'unitInduk:id,nama_unit'])
             ->whereIn('id', $uniqueIds)
-            ->when($user->role !== 'manajemen', fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
             ->orderBy('kode_sarpras')
             ->get();
 
@@ -163,7 +163,7 @@ class AsetController extends Controller
     public function show(Request $request, AsetSarpras $aset): View
     {
         $user = $request->user();
-        abort_unless($user->role === 'manajemen' || (int) $aset->unit_induk_id === (int) $user->unit_kerja_id, 403);
+        abort_unless($user->hasAllUnitsAccess() || (int) $aset->unit_induk_id === (int) $user->unit_kerja_id, 403);
 
         $aset->load(['kategori', 'unitInduk']);
 
@@ -180,7 +180,7 @@ class AsetController extends Controller
         $aset = AsetSarpras::query()->where('qr_token', $token)->firstOrFail();
 
         $user = $request->user();
-        if ($user && $user->role !== 'manajemen' && (int) $aset->unit_induk_id !== (int) $user->unit_kerja_id) {
+        if ($user && ! $user->hasAllUnitsAccess() && (int) $aset->unit_induk_id !== (int) $user->unit_kerja_id) {
             abort(403, 'Aset ini di luar unit kerja Anda.');
         }
 
@@ -202,7 +202,7 @@ class AsetController extends Controller
 
         $assets = AsetSarpras::query()
             ->with('unitInduk:id,nama_unit')
-            ->when($user->role !== 'manajemen', fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
             ->where(fn ($q) => $q
                 ->where('kode_sarpras', 'like', "%{$term}%")
                 ->orWhere('nama_aset', 'like', "%{$term}%"))
@@ -243,7 +243,7 @@ class AsetController extends Controller
             'asset' => $aset,
             'kategoris' => KategoriSarpras::query()->orderBy('nama_kategori')->get(['id', 'kode_kategori', 'nama_kategori']),
             'units' => UnitKerja::query()
-                ->when($user->role !== 'manajemen', fn ($q) => $q->whereKey($user->unit_kerja_id))
+                ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->whereKey($user->unit_kerja_id))
                 ->orderBy('nama_unit')
                 ->get(['id', 'kode_unit', 'nama_unit']),
         ];

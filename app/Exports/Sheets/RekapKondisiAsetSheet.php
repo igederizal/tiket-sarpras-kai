@@ -4,6 +4,7 @@ namespace App\Exports\Sheets;
 
 use App\Models\AsetSarpras;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Enumerable;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -16,11 +17,11 @@ class RekapKondisiAsetSheet extends BaseSheet implements FromCollection, WithHea
         return 'Rekap Kondisi Aset';
     }
 
-    public function collection(): \Illuminate\Support\Enumerable
+    public function collection(): Enumerable
     {
         return AsetSarpras::query()
             ->with(['kategori:id,nama_kategori,kelompok_aset', 'unitInduk:id,nama_unit,wilayah_daop'])
-            ->when($this->user->role !== 'manajemen', fn (Builder $q) => $q->where('unit_induk_id', $this->user->unit_kerja_id))
+            ->when(! $this->user->hasAllUnitsAccess(), fn (Builder $q) => $q->where('unit_induk_id', $this->user->unit_kerja_id))
             ->orderBy('kode_sarpras')
             ->get();
     }
@@ -57,4 +58,3 @@ class RekapKondisiAsetSheet extends BaseSheet implements FromCollection, WithHea
         ];
     }
 }
-

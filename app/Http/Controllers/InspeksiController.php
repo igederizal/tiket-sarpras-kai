@@ -34,7 +34,7 @@ class InspeksiController extends Controller
         $inspections = InspeksiRutin::query()
             ->with(['aset:id,kode_sarpras,nama_aset,unit_induk_id', 'tka:id,nama_lengkap'])
             ->when($user->role === 'tka', fn ($q) => $q->where('tka_id', $user->id))
-            ->when($user->role === 'admin', fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
             ->latest('id')
             ->paginate(15);
 
@@ -136,7 +136,7 @@ class InspeksiController extends Controller
                 if (in_array($hasil, ['cacat_minor', 'tidak_laik'], true)) {
                     $existing = Ticket::query()
                         ->where('aset_id', $asset->id)
-                        ->whereNotIn('status_tiket', ['closed', 'rejected'])
+                        ->where('status_tiket', '!=', 'closed')
                         ->where('judul_keluhan', 'like', '%'.$item.'%')
                         ->first();
 
@@ -147,7 +147,6 @@ class InspeksiController extends Controller
                             'deskripsi_temuan' => 'Temuan inspeksi shift '.$data['shift'].' pada '.$asset->kode_sarpras.': '.$item.' berstatus '.$hasil.'.'
                                 .(filled($data['keterangan'][$index] ?? null) ? ' Catatan: '.$data['keterangan'][$index] : ''),
                             'lokasi_temuan' => $data['lokasi'] ?? ($asset->unitInduk?->nama_unit ?? '-'),
-                            'urgensi' => $hasil === 'tidak_laik' ? 'critical' : 'medium',
                             'dampak_operasi' => $hasil === 'tidak_laik' ? 'tidak_laik_operasi' : 'normal',
                         ]);
 
@@ -183,9 +182,9 @@ class InspeksiController extends Controller
         $inspeksi->load(['aset.unitInduk', 'tka', 'details.ticket']);
         $user = $request->user();
 
-        $allowed = $user->role === 'manajemen'
-            || (int) $inspeksi->tka_id === (int) $user->id
-            || ($user->role === 'admin' && (int) $inspeksi->aset?->unit_induk_id === (int) $user->unit_kerja_id);
+        $sameUnit = (int) $inspeksi->aset?->unit_induk_id === (int) $user->unit_kerja_id;
+        $allowed = $user->hasAllUnitsAccess()
+            || ($sameUnit && ($user->role !== 'tka' || (int) $inspeksi->tka_id === (int) $user->id));
 
         abort_unless($allowed, 403);
 

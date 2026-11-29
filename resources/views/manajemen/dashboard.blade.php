@@ -110,12 +110,12 @@
         </section>
     </div>
 
-    {{-- Pending Part Section --}}
+    {{-- Pending Section --}}
     <section class="kai-card overflow-hidden">
         <header class="flex items-center justify-between border-b border-kai-line bg-slate-50/70 px-5 py-4">
             <div class="flex items-center gap-2">
                 <span class="size-2 rounded-full bg-kai-orange"></span>
-                <h2 class="kai-section-title text-base font-bold text-kai-navy">Daftar Tiket Tertahan Suku Cadang (Pending Part)</h2>
+                <h2 class="kai-section-title text-base font-bold text-kai-navy">Daftar Tiket Pending</h2>
             </div>
             <span class="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">{{ $pendingCount }} tiket</span>
         </header>
@@ -125,13 +125,13 @@
                     <tr>
                         <th>Nomor Tiket</th>
                         <th>Kode Sarpras</th>
-                        <th>Keterangan Pending Part</th>
+                        <th>Keterangan Pending</th>
                         <th>Tertahan</th>
                         <th>Unit Kerja</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($pendingParts as $part)
+                    @forelse ($pendingTickets as $part)
                         <tr>
                             <td class="font-mono font-bold text-kai-navy">
                                 <a href="{{ route('tickets.show', $part['id']) }}" class="hover:text-kai-orange hover:underline">{{ $part['nomor_tiket'] }}</a>

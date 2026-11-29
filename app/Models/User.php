@@ -21,6 +21,7 @@ use Illuminate\Notifications\Notifiable;
     'spesialisasi_tka',
     'unit_kerja_id',
     'is_active',
+    'must_change_password',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -33,7 +34,13 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
         ];
+    }
+
+    public function hasAllUnitsAccess(): bool
+    {
+        return in_array($this->role, ['admin', 'management'], true);
     }
 
     public function unitKerja(): BelongsTo

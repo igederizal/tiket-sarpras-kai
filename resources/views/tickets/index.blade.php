@@ -33,7 +33,7 @@
         <div class="sm:w-56">
             <select name="status" class="kai-field">
                 <option value="aktif" @selected($active === 'aktif')>Tiket Aktif</option>
-                <option value="selesai" @selected($active === 'selesai')>Selesai / Ditolak</option>
+                <option value="selesai" @selected($active === 'selesai')>Closed</option>
                 <option value="semua" @selected($active === 'semua')>Semua Tiket</option>
             </select>
         </div>
@@ -67,6 +67,10 @@
                             {{ $ticket->judul_keluhan }}
                         </h2>
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-kai-muted">
+                            @if ($ticket->nomor_ka || $ticket->nomor_sarana)
+                                <span class="font-semibold text-kai-navy">{{ trim(($ticket->nomor_ka ?? '').' '.($ticket->nama_ka ?? '')) }} · {{ $ticket->nomor_sarana }}</span>
+                                <span>•</span>
+                            @endif
                             <span class="font-medium text-slate-800">{{ $ticket->aset?->kode_sarpras }}</span>
                             <span>•</span>
                             <span>{{ $ticket->aset?->nama_aset }}</span>
@@ -78,6 +82,12 @@
                     </div>
                     <div class="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 pt-2 sm:flex-col sm:items-end sm:border-0 sm:pt-0">
                         @include('partials.status-pill', ['status' => $ticket->status_tiket])
+                        @if ($ticket->status_tiket === 'open' && $ticket->teknisi_id === null && auth()->user()->role === 'tka')
+                            <form method="POST" action="{{ route('tickets.claim', $ticket) }}">
+                                @csrf
+                                <button class="kai-btn kai-btn-primary text-xs">Ambil tiket</button>
+                            </form>
+                        @endif
                         <span class="text-xs text-slate-400">{{ $ticket->created_at?->diffForHumans() }}</span>
                     </div>
                 </div>

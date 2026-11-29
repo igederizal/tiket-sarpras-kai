@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreTicketRequest;
 use App\Http\Requests\UpdateTicketStatusRequest;
 use App\Models\AsetSarpras;
+use App\Models\FormasiKereta;
+use App\Models\KeretaApi;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\TicketService;
@@ -26,8 +28,9 @@ class TicketController extends Controller
         $active = $request->string('status', 'aktif')->toString();
 
         $query = Ticket::query()->with(['aset:id,kode_sarpras,nama_aset,unit_induk_id', 'aset.unitInduk:id,nama_unit', 'teknisi:id,nama_lengkap'])
-            ->when($active === 'aktif', fn ($q) => $q->whereNotIn('status_tiket', ['closed', 'rejected']))
-            ->when($active === 'selesai', fn ($q) => $q->whereIn('status_tiket', ['closed', 'rejected']))
+            ->when($active === 'aktif', fn ($q) => $q->where('status_tiket', '!=', 'closed'))
+            ->when($active === 'selesai', fn ($q) => $q->where('status_tiket', 'closed'))
+            ->when(in_array($active, ['open', 'pending', 'on_progress'], true), fn ($q) => $q->where('status_tiket', $active))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = $request->string('q')->toString();
                 $q->where(fn ($inner) => $inner
@@ -36,7 +39,7 @@ class TicketController extends Controller
                     ->orWhereHas('aset', fn ($a) => $a->where('kode_sarpras', 'like', "%{$term}%")));
             })
             ->when($user->role === 'tka', fn ($q) => $q->where('teknisi_id', $user->id))
-            ->when($user->role === 'admin', fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
             ->latest('id');
 
         return view('tickets.index', [
@@ -54,18 +57,46 @@ class TicketController extends Controller
             $asset = $this->findAccessibleAsset($request->string('aset')->toString(), $user);
         }
 
+        $trains = KeretaApi::query()
+            ->when(! $user->hasAllUnitsAccess(), fn ($query) => $query
+                ->whereHas('formasi', fn ($formation) => $formation
+                    ->whereNull('berlaku_sampai')
+                    ->whereHas('aset', fn ($asset) => $asset->where('unit_induk_id', $user->unit_kerja_id))))
+            ->orderBy('nomor_ka')
+            ->get(['id', 'nomor_ka', 'nama_ka']);
+
         return view('tickets.create', [
             'user' => $user,
             'asset' => $asset,
             'activeTicket' => $asset ? $this->tickets->activeTicketFor($asset) : null,
+            'trains' => $trains,
         ]);
     }
 
     public function store(StoreTicketRequest $request): RedirectResponse
     {
-        $asset = $this->findAccessibleAsset($request->string('aset_id')->toString(), $request->user());
+        $data = $request->validated();
+        $train = null;
+        $asset = null;
+        $serial = trim((string) ($data['nomor_sarana'] ?? ''));
 
-        if ($this->tickets->activeTicketFor($asset) && ! $request->boolean('konfirmasi_duplikat')) {
+        if (! empty($data['kereta_api_id']) && empty($data['sarana_manual'])) {
+            $train = KeretaApi::query()->findOrFail($data['kereta_api_id']);
+            $formation = FormasiKereta::query()->with('aset')
+                ->where('kereta_api_id', $train->id)
+                ->whereNull('berlaku_sampai')
+                ->whereHas('aset', fn ($query) => $query->where('kode_sarpras', $serial))
+                ->firstOrFail();
+            $asset = $formation->aset;
+            abort_unless($this->assetAccessibleTo($asset, $request->user()), 403);
+        } elseif (! empty($data['aset_id'])) {
+            $asset = $this->findAccessibleAsset($data['aset_id'], $request->user());
+            $serial = $serial ?: $asset->kode_sarpras;
+        } elseif (empty($data['sarana_manual']) || $serial === '') {
+            throw ValidationException::withMessages(['nomor_sarana' => 'Pilih aset atau isi nomor sarana manual.']);
+        }
+
+        if ($asset && $this->tickets->activeTicketFor($asset) && ! $request->boolean('konfirmasi_duplikat')) {
             throw ValidationException::withMessages([
                 'konfirmasi_duplikat' => 'Aset memiliki tiket aktif. Konfirmasi untuk membuat tiket tambahan.',
             ]);
@@ -74,7 +105,7 @@ class TicketController extends Controller
         $ticket = $this->tickets->create(
             $request->user(),
             $asset,
-            $request->validated(),
+            [...$data, 'nomor_ka' => $train?->nomor_ka, 'nama_ka' => $train?->nama_ka, 'nomor_sarana' => $serial],
             $request->file('foto_awal'),
         );
 
@@ -88,6 +119,18 @@ class TicketController extends Controller
         return redirect()
             ->route('tickets.show', $ticket)
             ->with('status', "Tiket {$ticket->nomor_tiket} dibuat.");
+    }
+
+    public function trainAssets(Request $request, KeretaApi $keretaApi): JsonResponse
+    {
+        return response()->json($keretaApi->formasi()
+            ->whereNull('berlaku_sampai')
+            ->when(! $request->user()->hasAllUnitsAccess(), fn ($query) => $query
+                ->whereHas('aset', fn ($asset) => $asset->where('unit_induk_id', $request->user()->unit_kerja_id)))
+            ->with('aset:id,kode_sarpras,nama_aset')
+            ->orderBy('posisi')
+            ->get()
+            ->map(fn (FormasiKereta $formation) => ['kode_sarpras' => $formation->aset->kode_sarpras, 'nama_aset' => $formation->aset->nama_aset]));
     }
 
     public function show(Request $request, Ticket $ticket): View
@@ -111,19 +154,29 @@ class TicketController extends Controller
             'teknisiList' => User::query()
                 ->where('role', 'tka')
                 ->where('is_active', true)
-                ->where('id', '!=', $request->user()->id)
                 ->where('unit_kerja_id', $ticket->aset->unit_induk_id)
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nipp']),
             'canUpdate' => $this->canUpdate($request->user(), $ticket),
             'availableTransitions' => $this->canUpdate($request->user(), $ticket)
                 ? $this->tickets->availableTransitions($request->user(), $ticket) : [],
+            'canClaim' => $request->user()->role === 'tka'
+                && $ticket->status_tiket === 'open'
+                && $ticket->teknisi_id === null,
+            'canAssign' => $request->user()->role === 'kupt'
+                && $ticket->status_tiket === 'open',
+            'canReopen' => in_array($request->user()->role, ['kupt', 'admin'], true)
+                && $ticket->status_tiket === 'closed',
         ]);
     }
 
     public function updateStatus(UpdateTicketStatusRequest $request, Ticket $ticket): RedirectResponse
     {
         $this->authorizeTicket($request, $ticket);
+
+        if ($request->string('status_tiket')->toString() === 'closed') {
+            abort_unless($this->canClose($request->user(), $ticket), 403);
+        }
 
         $this->tickets->transition(
             $request->user(),
@@ -158,6 +211,31 @@ class TicketController extends Controller
         $this->tickets->handover($request->user(), $ticket, (int) $data['ke_teknisi_id'], $data['progres_terakhir']);
 
         return redirect()->route('tickets.show', $ticket)->with('status', 'Tiket diserahkan ke teknisi berikutnya.');
+    }
+
+    public function claim(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $this->tickets->claim($request->user(), $ticket);
+
+        return back()->with('status', 'Tiket berhasil diambil.');
+    }
+
+    public function assign(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $data = $request->validate(['teknisi_id' => ['required', 'exists:users,id']]);
+        $technician = User::query()->whereKey($data['teknisi_id'])->where('role', 'tka')->where('is_active', true)->firstOrFail();
+        $this->tickets->assign($request->user(), $ticket, $technician);
+
+        return back()->with('status', 'Tiket berhasil ditugaskan.');
+    }
+
+    public function reopen(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $data = $request->validate(['alasan_pembukaan' => ['required', 'string', 'max:2000']]);
+        $this->authorizeTicket($request, $ticket);
+        $this->tickets->reopen($request->user(), $ticket, $data['alasan_pembukaan']);
+
+        return back()->with('status', 'Tiket dibuka kembali.');
     }
 
     public function acceptHandover(Request $request, Ticket $ticket): RedirectResponse
@@ -214,7 +292,7 @@ class TicketController extends Controller
         $asset = AsetSarpras::query()
             ->with('unitInduk:id,nama_unit')
             ->where(fn ($q) => $q->where('kode_sarpras', $key)->orWhere('qr_token', $key))
-            ->when($user->role !== 'manajemen', fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->where('unit_induk_id', $user->unit_kerja_id))
             ->first();
 
         if (! $asset) {
@@ -224,13 +302,26 @@ class TicketController extends Controller
         return $asset;
     }
 
+    private function assetAccessibleTo(AsetSarpras $asset, User $user): bool
+    {
+        return $user->hasAllUnitsAccess() || (int) $asset->unit_induk_id === (int) $user->unit_kerja_id;
+    }
+
     private function authorizeTicket(Request $request, Ticket $ticket): void
     {
         $user = $request->user();
 
-        if ($user->role === 'manajemen') {
+        if ($request->routeIs('tickets.claim') || $request->routeIs('tickets.assign') || $request->routeIs('tickets.reopen')) {
+            $this->assertTicketInUserUnit($user, $ticket);
+
             return;
         }
+
+        if ($user->hasAllUnitsAccess()) {
+            return;
+        }
+
+        $this->assertTicketInUserUnit($user, $ticket);
 
         if ($user->role === 'tka') {
             $isAssignee = (int) $ticket->teknisi_id === $user->id;
@@ -239,9 +330,13 @@ class TicketController extends Controller
                 ->where('ke_teknisi_id', $user->id)
                 ->where('status_handover', 'menunggu_terima')
                 ->exists();
+            $canClaim = $ticket->status_tiket === 'open'
+                && $ticket->teknisi_id === null
+                && $user->is_active
+                && $request->routeIs('tickets.show');
 
             abort_unless(
-                $isAssignee || $isReporter || $hasHandover,
+                $isAssignee || $isReporter || $hasHandover || $canClaim,
                 403,
                 'Tiket ini bukan bagian dari tugas Anda.'
             );
@@ -249,12 +344,20 @@ class TicketController extends Controller
             return;
         }
 
-        abort_unless((int) $ticket->aset->unit_induk_id === (int) $user->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
+    }
+
+    private function assertTicketInUserUnit(User $user, Ticket $ticket): void
+    {
+        abort_unless((int) $ticket->aset?->unit_induk_id === (int) $user->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
     }
 
     private function canUpdate(User $user, Ticket $ticket): bool
     {
-        if (in_array($ticket->status_tiket, ['closed', 'rejected'], true)) {
+        if ($ticket->status_tiket === 'closed') {
+            return false;
+        }
+
+        if ($ticket->status_tiket === 'open' && $ticket->teknisi_id === null && $user->role === 'kupt') {
             return false;
         }
 
@@ -262,11 +365,12 @@ class TicketController extends Controller
             return (int) $ticket->teknisi_id === $user->id;
         }
 
-        if ($user->role === 'manajemen') {
-            return true;
-        }
+        return $user->role === 'admin';
+    }
 
+    private function canClose(User $user, Ticket $ticket): bool
+    {
         return $user->role === 'admin'
-            && (int) $ticket->aset->unit_induk_id === (int) $user->unit_kerja_id;
+            || ($user->role === 'tka' && (int) $ticket->teknisi_id === (int) $user->id);
     }
 }

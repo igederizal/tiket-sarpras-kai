@@ -88,6 +88,7 @@
             {{-- Navigation --}}
             <nav class="flex-1 overflow-y-auto px-3 py-4" aria-label="Navigasi utama">
                 @php
+                    $role = auth()->user()->role;
                     $links = [
                         [
                             'route'  => 'dashboard',
@@ -101,33 +102,63 @@
                             'active' => request()->routeIs('tickets.*'),
                             'icon'   => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
                         ],
-                        [
+                    ];
+                    if (in_array($role, ['dc', 'kupt', 'admin'], true)) {
+                        $links[] = [
+                            'route'  => 'daily-checks.index',
+                            'label'  => 'Daily Check',
+                            'active' => request()->routeIs('daily-checks.index', 'daily-checks.show'),
+                            'icon'   => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+                        ];
+                    }
+                    if (in_array($role, ['tka', 'admin', 'kupt'], true)) {
+                        $links[] = [
                             'route'  => 'inspeksi.index',
                             'label'  => 'Inspeksi Rutin',
                             'active' => request()->routeIs('inspeksi.*'),
                             'icon'   => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-                        ],
-                        [
+                        ];
+                    }
+                    $links[] = [
+                        'route'  => 'scan.index',
+                        'label'  => 'Pindai QR Aset',
+                        'active' => request()->routeIs('scan.*'),
+                        'icon'   => '<path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+                    ];
+
+                    $settings = [];
+                    if (in_array($role, ['kupt', 'admin'], true)) {
+                        $settings[] = [
+                            'route'  => 'daily-checks.rekap',
+                            'label'  => 'Rekap Daily Check',
+                            'active' => request()->routeIs('daily-checks.rekap'),
+                            'icon'   => '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+                        ];
+                    }
+                    if (in_array($role, ['admin', 'kupt'], true)) {
+                        $settings[] = [
                             'route'  => 'aset.index',
-                            'label'  => 'Aset Sarpras',
-                            'active' => request()->routeIs('aset.index', 'aset.show', 'aset.create', 'aset.edit'),
-                            'icon'   => '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
-                        ],
-                        [
+                            'label'  => 'Aset & Stamformasi',
+                            'active' => request()->routeIs('aset.*', 'trains.*'),
+                            'icon'   => '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="16" y2="17"/>',
+                        ];
+                    }
+                    if (in_array($role, ['admin', 'management', 'kupt'], true)) {
+                        $settings[] = [
                             'route'  => 'reports.index',
-                            'label'  => 'Pusat Laporan',
+                            'label'  => 'Laporan',
                             'active' => request()->routeIs('reports.*'),
                             'icon'   => '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
-                        ],
-                    ];
-                    if (auth()->user()->role === 'admin') {
-                        $links[] = [
+                        ];
+                    }
+                    if ($role === 'admin') {
+                        $settings[] = [
                             'route'  => 'admin.users.index',
                             'label'  => 'Manajemen User',
                             'active' => request()->routeIs('admin.users.*'),
                             'icon'   => '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
                         ];
-                        $links[] = [
+                        $settings[] = [
                             'route'  => 'admin.unit-kerja.index',
                             'label'  => 'Unit Kerja',
                             'active' => request()->routeIs('admin.unit-kerja.*'),
@@ -137,19 +168,22 @@
                 @endphp
 
                 @foreach ($links as $link)
-                    @continue($link['route'] === 'reports.index' && auth()->user()->role === 'tka')
                     <a href="{{ route($link['route']) }}" class="kai-nav-link {{ $link['active'] ? 'is-active' : '' }}">
                         <svg class="size-[18px] shrink-0 {{ $link['active'] ? 'text-kai-orange' : 'text-kai-muted' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{!! $link['icon'] !!}</svg>
                         {{ $link['label'] }}
                     </a>
                 @endforeach
 
-                <div class="my-3 border-t border-slate-100"></div>
-
-                <a href="{{ route('scan.index') }}" class="kai-nav-link {{ request()->routeIs('scan.*') ? 'is-active' : '' }}">
-                    <svg class="size-[18px] shrink-0 {{ request()->routeIs('scan.*') ? 'text-kai-orange' : 'text-kai-muted' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
-                    Pindai QR Aset
-                </a>
+                @if ($settings !== [])
+                    <div class="my-3 border-t border-slate-100"></div>
+                    <p class="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Pengaturan</p>
+                    @foreach ($settings as $link)
+                        <a href="{{ route($link['route']) }}" class="kai-nav-link {{ $link['active'] ? 'is-active' : '' }}">
+                            <svg class="size-[18px] shrink-0 {{ $link['active'] ? 'text-kai-orange' : 'text-kai-muted' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{!! $link['icon'] !!}</svg>
+                            {{ $link['label'] }}
+                        </a>
+                    @endforeach
+                @endif
             </nav>
 
             {{-- Sidebar footer --}}
@@ -200,13 +234,18 @@
     <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(37,34,113,0.08)] backdrop-blur-md lg:hidden">
         <div class="grid grid-cols-5 divide-x divide-slate-100">
             @php
+                $role = auth()->user()->role;
                 $mobile = [
                     ['route' => 'dashboard',      'label' => 'Beranda',   'active' => request()->routeIs('dashboard'),    'icon' => '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>'],
                     ['route' => 'tickets.index',  'label' => 'Tiket',     'active' => request()->routeIs('tickets.*'),    'icon' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>'],
-                    ['route' => 'inspeksi.index', 'label' => 'Inspeksi',  'active' => request()->routeIs('inspeksi.*'),   'icon' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'],
-                    ['route' => 'aset.index',     'label' => 'Aset',      'active' => request()->routeIs('aset.*'),       'icon' => '<rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>'],
                     ['route' => 'scan.index',     'label' => 'Scan QR',   'active' => request()->routeIs('scan.*'),       'icon' => '<path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><rect x="8" y="8" width="8" height="8" rx="1"/>'],
                 ];
+                if (in_array($role, ['tka', 'admin', 'kupt'], true)) {
+                    $mobile[] = ['route' => 'inspeksi.index', 'label' => 'Inspeksi', 'active' => request()->routeIs('inspeksi.*'), 'icon' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'];
+                }
+                if (in_array($role, ['dc', 'kupt', 'admin'], true)) {
+                    $mobile[] = ['route' => 'daily-checks.index', 'label' => 'Daily Check', 'active' => request()->routeIs('daily-checks.index', 'daily-checks.show'), 'icon' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'];
+                }
             @endphp
             @foreach ($mobile as $item)
                 <a href="{{ route($item['route']) }}"
@@ -219,12 +258,18 @@
     </nav>
 
     <div class="fixed bottom-20 right-3 z-30 flex flex-col gap-2 lg:hidden">
-        @if (in_array(auth()->user()->role, ['admin', 'manajemen']))
+        @if (in_array(auth()->user()->role, ['admin', 'management', 'kupt'], true))
             <a href="{{ route('reports.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Laporan</a>
         @endif
         @if (auth()->user()->role === 'admin')
             <a href="{{ route('admin.users.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Pengguna</a>
             <a href="{{ route('admin.unit-kerja.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Unit</a>
+        @endif
+        @if (in_array(auth()->user()->role, ['dc', 'kupt', 'admin'], true))
+            <a href="{{ route('daily-checks.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Daily Check</a>
+        @endif
+        @if (in_array(auth()->user()->role, ['kupt', 'admin'], true))
+            <a href="{{ route('daily-checks.rekap') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Rekap DC</a>
         @endif
         <a href="{{ route('password.edit') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Password</a>
     </div>

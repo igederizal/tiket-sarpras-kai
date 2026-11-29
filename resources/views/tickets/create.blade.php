@@ -13,6 +13,7 @@
         nipp: @js($user->nipp),
         nama: @js($user->nama_lengkap),
         draftKey: @js('kai.draft.ticket.'.$user->id),
+        priorities: @js(\App\Services\TicketService::IMPACT_PRIORITY),
     })"
     class="space-y-4"
 >
@@ -65,6 +66,47 @@
 
         <section class="space-y-4 kai-card p-5 sm:p-6">
             <div class="kai-divider-heading">Informasi temuan</div>
+            <div class="mb-2 grid gap-3 sm:grid-cols-2" x-data="{
+                trainId: '', serial: '', manual: false, assets: [],
+                trains: @js($trains),
+                assetUrl: @js(route('trains.assets', ['keretaApi' => '__ID__'])),
+                selectedTrain() { return this.trains.find((item) => String(item.id) === String(this.trainId)) || null; },
+                async loadAssets() {
+                    if (! this.trainId) { this.assets = []; this.serial = ''; return; }
+                    try {
+                        const response = await fetch(this.assetUrl.replace('__ID__', encodeURIComponent(this.trainId)), { headers: { Accept: 'application/json' } });
+                        const payload = await response.json();
+                        this.assets = Array.isArray(payload) ? payload : [];
+                    } catch (error) { this.assets = []; }
+                    this.serial = '';
+                },
+            }">
+                <input type="hidden" name="kereta_api_id" :value="manual ? '' : trainId">
+                <input type="hidden" name="nomor_ka" :value="manual ? '' : (selectedTrain()?.nomor_ka || '')">
+                <input type="hidden" name="nama_ka" :value="manual ? '' : (selectedTrain()?.nama_ka || '')">
+                <input type="hidden" name="nomor_sarana" :value="serial">
+                <input type="hidden" name="sarana_manual" :value="manual ? '1' : ''">
+                <div>
+                    <label class="kai-label" for="kereta_api_id">Nomor KA</label>
+                    <select id="kereta_api_id" x-model="trainId" x-on:change="loadAssets()" class="kai-field">
+                        <option value="">Pilih KA</option>
+                        <template x-for="train in trains" :key="train.id"><option :value="train.id" x-text="train.nomor_ka + ' · ' + train.nama_ka"></option></template>
+                    </select>
+                    <p class="kai-field mt-2 bg-slate-50" x-text="selectedTrain()?.nama_ka || 'Nama KA terisi otomatis'"></p>
+                </div>
+                <div x-show="trainId && ! manual" x-cloak>
+                    <label class="kai-label" for="nomor_sarana_formasi">Nomor sarana formasi</label>
+                    <select id="nomor_sarana_formasi" x-model="serial" class="kai-field" :disabled="manual">
+                        <option value="">Pilih sarana</option>
+                        <template x-for="asset in assets" :key="asset.kode_sarpras"><option :value="asset.kode_sarpras" x-text="asset.kode_sarpras + ' · ' + asset.nama_aset"></option></template>
+                    </select>
+                </div>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="manual" x-on:change="manual ? trainId = '' : null"> Sarana tidak ada di daftar</label>
+                <div x-show="manual" x-cloak>
+                    <label class="kai-label" for="nomor_sarana_manual">Nomor sarana manual</label>
+                    <input id="nomor_sarana_manual" x-model="serial" class="kai-field" placeholder="Contoh: K1 XL 0 99 99">
+                </div>
+            </div>
             <div>
                 <label class="kai-label" for="aset-select">Kode / nama aset <span class="text-orange-600">*</span></label>
                 <select id="aset-select" name="aset_id" class="kai-field"></select>
@@ -110,15 +152,6 @@
 
             <div class="grid gap-3 sm:grid-cols-2">
                 <div>
-                    <label class="kai-label" for="urgensi">Tingkat urgensi</label>
-                    <select id="urgensi" name="urgensi" x-model="form.urgensi" class="kai-field">
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="critical">Critical</option>
-                    </select>
-                </div>
-                <div>
                     <label class="kai-label" for="dampak_operasi">Dampak operasi</label>
                     <select id="dampak_operasi" name="dampak_operasi" x-model="form.dampak_operasi" class="kai-field">
                         <option value="normal">Normal</option>
@@ -126,6 +159,10 @@
                         <option value="siap_operasi_terbatas">Siap operasi terbatas</option>
                         <option value="tidak_laik_operasi">Tidak laik operasi</option>
                     </select>
+                </div>
+                <div>
+                    <span class="kai-label">Urgensi otomatis / SLA</span>
+                    <p class="kai-field" x-text="config.priorities[form.dampak_operasi]?.urgensi + ' / ' + config.priorities[form.dampak_operasi]?.jam + ' jam'"></p>
                 </div>
             </div>
         </section>
