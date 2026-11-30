@@ -50,6 +50,21 @@ Alpine.data('ticketForm', (config) => ({
     draftTimer: null,
     draftDebounce: null,
 
+    setAssetFromFormation(asset) {
+        if (!asset?.kode_sarpras) {
+            return;
+        }
+
+        this.select.addOption({
+            kode_sarpras: asset.kode_sarpras,
+            nama_aset: asset.nama_aset || '',
+        });
+        this.select.setValue(asset.kode_sarpras, true);
+        this.form.aset_id = asset.kode_sarpras;
+        this.checkDuplicate(asset.kode_sarpras);
+        this.queueDraft();
+    },
+
     init() {
         this.offline = !navigator.onLine;
 

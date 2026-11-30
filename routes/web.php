@@ -40,6 +40,8 @@ Route::middleware(['auth', 'force.password'])->group(function () {
     });
     Route::middleware('role:admin,kupt')->group(function () {
         Route::get('/aset', [AsetController::class, 'index'])->name('aset.index');
+    });
+    Route::middleware('role:admin,kupt,tka,dc')->group(function () {
         Route::get('/api/aset/autocomplete', [AsetController::class, 'autocomplete'])->name('aset.autocomplete');
         Route::get('/aset/{aset}', [AsetController::class, 'show'])->name('aset.show');
     });

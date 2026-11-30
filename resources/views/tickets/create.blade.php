@@ -16,6 +16,7 @@
         priorities: @js(\App\Services\TicketService::IMPACT_PRIORITY),
     })"
     class="space-y-4"
+    @formation-asset-selected.window="setAssetFromFormation($event.detail)"
 >
     <div x-show="offline" x-cloak class="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
         Koneksi terputus. Isian dan foto tersimpan otomatis sebagai <b>Draft Offline</b> di perangkat ini.
@@ -96,7 +97,7 @@
                 </div>
                 <div x-show="trainId && ! manual" x-cloak>
                     <label class="kai-label" for="nomor_sarana_formasi">Nomor sarana formasi</label>
-                    <select id="nomor_sarana_formasi" x-model="serial" class="kai-field" :disabled="manual">
+                    <select id="nomor_sarana_formasi" x-model="serial" x-on:change="$dispatch('formation-asset-selected', assets.find(asset => asset.kode_sarpras === serial))" class="kai-field" :disabled="manual">
                         <option value="">Pilih sarana</option>
                         <template x-for="asset in assets" :key="asset.kode_sarpras"><option :value="asset.kode_sarpras" x-text="asset.kode_sarpras + ' · ' + asset.nama_aset"></option></template>
                     </select>

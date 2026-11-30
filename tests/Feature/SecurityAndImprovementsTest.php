@@ -211,6 +211,30 @@ class SecurityAndImprovementsTest extends TestCase
         $this->actingAs($dc)->get('/aset')->assertForbidden();
     }
 
+    public function test_operational_roles_can_access_autocomplete_and_asset_detail(): void
+    {
+        $unitA = $this->unit('DEPO-A');
+        $unitB = $this->unit('DEPO-B');
+        $tkaA = $this->user('20001', 'tka', $unitA);
+        $dcA = $this->user('50001', 'dc', $unitA);
+        $assetA = $this->asset($unitA, 'LOK-A');
+        $this->asset($unitB, 'LOK-B');
+
+        $this->actingAs($tkaA)->get('/api/aset/autocomplete?q=LOK')
+            ->assertOk()
+            ->assertJsonFragment(['kode_sarpras' => 'LOK-A'])
+            ->assertJsonMissing(['kode_sarpras' => 'LOK-B']);
+        $this->actingAs($dcA)->get('/api/aset/autocomplete?q=LOK')
+            ->assertOk()
+            ->assertJsonFragment(['kode_sarpras' => 'LOK-A'])
+            ->assertJsonMissing(['kode_sarpras' => 'LOK-B']);
+
+        $this->actingAs($tkaA)->get('/aset')->assertForbidden();
+        $this->actingAs($tkaA)->get("/aset/{$assetA->id}")
+            ->assertOk()
+            ->assertSee($assetA->kode_sarpras);
+    }
+
     public function test_login_rate_limiter_blocks_after_five_failed_attempts(): void
     {
         $unit = $this->unit();
