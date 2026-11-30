@@ -231,16 +231,17 @@ class DashboardRefinementTest extends TestCase
         $unit = $this->unit();
         $admin = $this->user('10001', 'admin', $unit);
 
+        KeretaApi::query()->create(['nomor_ka' => 'KA-01', 'nama_ka' => 'Tanpa Formasi']);
+
         $this->actingAs($admin)->get('/')->assertOk()->assertDontSee('Perlu Perhatian');
 
         User::query()->whereKey($admin->id)->update(['must_change_password' => true]);
-        KeretaApi::query()->create(['nomor_ka' => 'KA-01', 'nama_ka' => 'Tanpa Formasi']);
 
         $this->actingAs($admin)->get('/')
             ->assertOk()
             ->assertSee('Perlu Perhatian')
             ->assertSee('1 pengguna masih memakai password awal')
-            ->assertSee('1 KA belum memiliki formasi')
-            ->assertSee(route('trains.index'), false);
+            ->assertDontSee('KA belum memiliki formasi')
+            ->assertDontSee('Kelola formasi');
     }
 }

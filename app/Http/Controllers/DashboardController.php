@@ -38,7 +38,6 @@ class DashboardController extends Controller
                 'activeTicketCount' => Ticket::query()->where('status_tiket', '!=', 'closed')->count(),
                 'attention' => [
                     'password' => User::query()->where('must_change_password', true)->count(),
-                    'formation' => KeretaApi::query()->doesntHave('formasi')->count(),
                     'unit' => User::query()->whereNull('unit_kerja_id')->count(),
                 ],
             ]);

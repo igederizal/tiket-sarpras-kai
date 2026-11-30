@@ -54,17 +54,11 @@
     @if (array_sum($attention) > 0)
         <section class="kai-card p-5">
             <h2 class="text-sm font-bold uppercase tracking-wide text-slate-600">Perlu Perhatian</h2>
-            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+            <div class="mt-3 grid gap-3 sm:grid-cols-2">
                 @if ($attention['password'] > 0)
                     <a href="{{ route('admin.users.index') }}" class="rounded-lg border border-amber-200 bg-amber-50 p-4 transition hover:border-amber-300 hover:bg-amber-100">
                         <p class="text-sm font-bold text-amber-900">{{ $attention['password'] }} pengguna masih memakai password awal</p>
                         <p class="mt-1 text-xs font-semibold text-amber-700">Kelola pengguna →</p>
-                    </a>
-                @endif
-                @if ($attention['formation'] > 0)
-                    <a href="{{ route('trains.index') }}" class="rounded-lg border border-amber-200 bg-amber-50 p-4 transition hover:border-amber-300 hover:bg-amber-100">
-                        <p class="text-sm font-bold text-amber-900">{{ $attention['formation'] }} KA belum memiliki formasi</p>
-                        <p class="mt-1 text-xs font-semibold text-amber-700">Kelola formasi →</p>
                     </a>
                 @endif
                 @if ($attention['unit'] > 0)
