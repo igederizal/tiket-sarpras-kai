@@ -30,7 +30,15 @@
             <input name="q" value="{{ request('q') }}" placeholder="Cari nomor tiket, judul keluhan, atau kode aset..."
                    class="kai-field pl-9.5">
         </div>
-        <div class="sm:w-56">
+        <div class="sm:w-44">
+            <select name="komponen" class="kai-field">
+                <option value="">Semua komponen</option>
+                @foreach ($komponenOptions as $komponen)
+                    <option value="{{ $komponen }}" @selected(request('komponen') === $komponen)>{{ $komponen }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="sm:w-44">
             <select name="status" class="kai-field">
                 <option value="aktif" @selected($active === 'aktif')>Tiket Aktif</option>
                 <option value="selesai" @selected($active === 'selesai')>Closed</option>
@@ -71,9 +79,9 @@
                                 <span class="font-semibold text-kai-navy">{{ trim(($ticket->nomor_ka ?? '').' '.($ticket->nama_ka ?? '')) }} · {{ $ticket->nomor_sarana }}</span>
                                 <span>•</span>
                             @endif
-                            <span class="font-medium text-slate-800">{{ $ticket->aset?->kode_sarpras }}</span>
+                            <span class="font-medium text-slate-800">{{ $ticket->aset?->displayName() ?: '-' }}</span>
                             <span>•</span>
-                            <span>{{ $ticket->aset?->nama_aset }}</span>
+                            <span>Komponen: <strong class="text-slate-800">{{ $ticket->komponen ?: '-' }}</strong></span>
                             <span>•</span>
                             <span>Unit: {{ $ticket->aset?->unitInduk?->nama_unit }}</span>
                             <span>•</span>

@@ -27,7 +27,23 @@ class TicketController extends Controller
         $user = $request->user();
         $active = $request->string('status', 'aktif')->toString();
 
-        $query = Ticket::query()->with(['aset:id,kode_sarpras,nama_aset,unit_induk_id', 'aset.unitInduk:id,nama_unit', 'teknisi:id,nama_lengkap'])
+        $baseQuery = Ticket::query()
+            ->when($user->role === 'tka', fn ($q) => $q->where('teknisi_id', $user->id))
+            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)));
+
+        $komponenOptions = array_values(array_unique(array_merge(
+            array_values(array_diff(Ticket::KOMPONEN_OPTIONS, ['Lainnya'])),
+            (clone $baseQuery)
+                ->whereNotNull('komponen')
+                ->where('komponen', '!=', '')
+                ->distinct()
+                ->orderBy('komponen')
+                ->pluck('komponen')
+                ->all(),
+        )));
+
+        $query = (clone $baseQuery)
+            ->with(['aset:id,kode_sarpras,nama_aset,unit_induk_id', 'aset.unitInduk:id,nama_unit', 'teknisi:id,nama_lengkap'])
             ->when($active === 'aktif', fn ($q) => $q->where('status_tiket', '!=', 'closed'))
             ->when($active === 'selesai', fn ($q) => $q->where('status_tiket', 'closed'))
             ->when(in_array($active, ['open', 'pending', 'on_progress'], true), fn ($q) => $q->where('status_tiket', $active))
@@ -36,15 +52,16 @@ class TicketController extends Controller
                 $q->where(fn ($inner) => $inner
                     ->where('nomor_tiket', 'like', "%{$term}%")
                     ->orWhere('judul_keluhan', 'like', "%{$term}%")
+                    ->orWhere('komponen', 'like', "%{$term}%")
                     ->orWhereHas('aset', fn ($a) => $a->where('kode_sarpras', 'like', "%{$term}%")));
             })
-            ->when($user->role === 'tka', fn ($q) => $q->where('teknisi_id', $user->id))
-            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
+            ->when($request->filled('komponen'), fn ($q) => $q->where('komponen', $request->string('komponen')->toString()))
             ->latest('id');
 
         return view('tickets.index', [
             'tickets' => $query->paginate(20)->withQueryString(),
             'active' => $active,
+            'komponenOptions' => $komponenOptions,
         ]);
     }
 
@@ -75,6 +92,9 @@ class TicketController extends Controller
         $train = null;
         $asset = null;
         $serial = trim((string) ($data['nomor_sarana'] ?? ''));
+        $komponen = $data['komponen'] === 'Lainnya'
+            ? trim((string) ($data['komponen_lainnya'] ?? ''))
+            : $data['komponen'];
 
         if (! empty($data['kereta_api_id']) && empty($data['sarana_manual'])) {
             $train = KeretaApi::query()->findOrFail($data['kereta_api_id']);
@@ -101,7 +121,7 @@ class TicketController extends Controller
         $ticket = $this->tickets->create(
             $request->user(),
             $asset,
-            [...$data, 'nomor_ka' => $train?->nomor_ka, 'nama_ka' => $train?->nama_ka, 'nomor_sarana' => $serial],
+            [...$data, 'komponen' => $komponen, 'nomor_ka' => $train?->nomor_ka, 'nama_ka' => $train?->nama_ka, 'nomor_sarana' => $serial],
             $request->file('foto_awal'),
         );
 

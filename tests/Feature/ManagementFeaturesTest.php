@@ -78,6 +78,7 @@ class ManagementFeaturesTest extends TestCase
             'deskripsi_temuan' => 'Rem tidak pakem.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'critical',
+            'komponen' => 'Pengereman',
             'dampak_operasi' => 'tidak_laik_operasi',
         ])->assertRedirect();
 
@@ -102,6 +103,7 @@ class ManagementFeaturesTest extends TestCase
             'deskripsi_temuan' => 'Deskripsi.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'medium',
+            'komponen' => 'Pengereman',
             'dampak_operasi' => 'normal',
         ]);
 
@@ -130,6 +132,7 @@ class ManagementFeaturesTest extends TestCase
             'deskripsi_temuan' => 'Deskripsi.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'critical',
+            'komponen' => 'Pengereman',
             'dampak_operasi' => 'tidak_laik_operasi',
         ]);
 
@@ -142,6 +145,28 @@ class ManagementFeaturesTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $content);
         $this->assertGreaterThan(5000, strlen($content));
         $this->assertNotNull($manajemen->nipp);
+    }
+
+    public function test_report_page_shows_ticket_counts_per_komponen(): void
+    {
+        $pusat = $this->unit();
+        $management = $this->user('30001', 'management', $pusat);
+        $tka = $this->user('20001', 'tka', $pusat);
+        $asset = $this->asset($pusat);
+
+        $this->actingAs($tka)->post('/tiket', [
+            'aset_id' => $asset->kode_sarpras,
+            'judul_keluhan' => 'AC tidak dingin',
+            'deskripsi_temuan' => 'Suhu kabin naik.',
+            'lokasi_temuan' => 'Depo',
+            'komponen' => 'AC',
+            'dampak_operasi' => 'normal',
+        ])->assertRedirect();
+
+        $this->actingAs($management)->get('/laporan')
+            ->assertOk()
+            ->assertSee('Rekap Tiket per Komponen')
+            ->assertSee('AC');
     }
 
     public function test_tka_cannot_export_reports(): void
@@ -169,6 +194,7 @@ class ManagementFeaturesTest extends TestCase
             'deskripsi_temuan' => 'Asap keluar dari kompresor.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'critical',
+            'komponen' => 'AC',
             'dampak_operasi' => 'tidak_laik_operasi',
         ])->assertRedirect();
 

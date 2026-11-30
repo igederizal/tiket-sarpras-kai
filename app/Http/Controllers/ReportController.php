@@ -24,6 +24,7 @@ class ReportController extends Controller
             'user' => $user,
             'summary' => $this->analytics->summary($user),
             'readinessKategori' => $this->analytics->readinessPerKategori($user),
+            'ticketsPerKomponen' => $this->analytics->ticketsPerKomponen($user),
             'mttr' => $this->analytics->mttr($user),
         ]);
     }

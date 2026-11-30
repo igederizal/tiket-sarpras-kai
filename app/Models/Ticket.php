@@ -34,9 +34,24 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'nomor_ka',
     'nama_ka',
     'nomor_sarana',
+    'komponen',
 ])]
 class Ticket extends Model
 {
+    public const KOMPONEN_OPTIONS = [
+        'AC',
+        'Kursi',
+        'Pintu',
+        'Jendela',
+        'Lampu',
+        'Toilet',
+        'Kelistrikan',
+        'Pengereman',
+        'Bogie',
+        'Interior',
+        'Lainnya',
+    ];
+
     protected $table = 'tickets';
 
     protected function casts(): array

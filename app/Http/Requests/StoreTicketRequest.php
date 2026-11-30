@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Ticket;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreTicketRequest extends FormRequest
 {
@@ -18,6 +20,8 @@ class StoreTicketRequest extends FormRequest
             'deskripsi_temuan' => ['required', 'string', 'max:3000'],
             'lokasi_temuan' => ['required', 'string', 'max:200'],
             'dampak_operasi' => ['required', 'in:normal,pembatasan_kecepatan,siap_operasi_terbatas,tidak_laik_operasi'],
+            'komponen' => ['required', 'string', Rule::in(Ticket::KOMPONEN_OPTIONS)],
+            'komponen_lainnya' => ['nullable', 'string', 'max:100', 'required_if:komponen,Lainnya'],
             'aset_id' => ['nullable', 'string', 'max:50'],
             'kereta_api_id' => ['nullable', 'integer', 'exists:kereta_api,id'],
             'nomor_sarana' => ['nullable', 'string', 'max:100'],
@@ -31,6 +35,9 @@ class StoreTicketRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'komponen.required' => 'Komponen wajib dipilih.',
+            'komponen.in' => 'Komponen yang dipilih tidak valid.',
+            'komponen_lainnya.required_if' => 'Nama komponen wajib diisi bila memilih Lainnya.',
             'foto_awal.max' => 'Ukuran foto maksimal 8 MB.',
         ];
     }

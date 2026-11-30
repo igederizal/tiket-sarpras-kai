@@ -88,6 +88,7 @@ class TicketService
                 'nomor_ka' => $data['nomor_ka'] ?? null,
                 'nama_ka' => $data['nama_ka'] ?? null,
                 'nomor_sarana' => $data['nomor_sarana'] ?? null,
+                'komponen' => $data['komponen'] ?? null,
                 'pelapor_id' => $reporter->id,
                 'teknisi_id' => $teknisiId,
                 'sumber_tiket' => $data['sumber_tiket'] ?? 'laporan_temuan',

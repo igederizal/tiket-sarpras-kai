@@ -9,7 +9,12 @@
             <div>
                 <p class="font-mono text-xs text-slate-400">{{ $ticket->nomor_tiket }}</p>
                 <h1 class="text-lg font-bold text-kai-navy">{{ $ticket->judul_keluhan }}</h1>
-                <p class="text-sm text-slate-500">{{ $ticket->aset?->kode_sarpras }} - {{ $ticket->aset?->nama_aset }}</p>
+                <p class="text-sm text-slate-500">
+                    {{ $ticket->aset?->displayName() ?: '-' }}
+                    @if ($ticket->komponen)
+                        · Komponen: <span class="font-semibold text-slate-700">{{ $ticket->komponen }}</span>
+                    @endif
+                </p>
             </div>
             <div class="flex flex-col items-end gap-1">
                 @include('partials.status-pill', ['status' => $ticket->status_tiket])

@@ -135,6 +135,36 @@
                 </table>
             </div>
         </div>
+
+        <div class="mt-6 border-t border-slate-100 pt-5">
+            <h3 class="kai-section-title text-sm mb-3">Rekap Tiket per Komponen</h3>
+            <div class="kai-table-wrap">
+                <table class="kai-table">
+                    <thead>
+                        <tr>
+                            <th>Komponen</th>
+                            <th class="text-right">Jumlah Tiket</th>
+                            <th class="text-right">Tiket Aktif</th>
+                            <th class="text-right">Tiket Selesai</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($ticketsPerKomponen as $row)
+                            <tr>
+                                <td class="font-semibold text-kai-navy">{{ $row['komponen'] }}</td>
+                                <td class="text-right">{{ $row['jumlah'] }}</td>
+                                <td class="text-right font-medium text-kai-orange">{{ $row['aktif'] }}</td>
+                                <td class="text-right font-medium text-emerald-700">{{ $row['jumlah'] - $row['aktif'] }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="text-center text-slate-500">Belum ada data komponen tiket.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </section>
 </div>
 @endsection

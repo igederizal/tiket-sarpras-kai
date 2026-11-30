@@ -9,7 +9,7 @@
         checkUrl: @js(route('tickets.check-active')),
         submitUrl: @js(route('tickets.store')),
         assetKey: @js(old('aset_id', $asset?->kode_sarpras)),
-        assetLabel: @js($asset ? $asset->kode_sarpras.' - '.$asset->nama_aset : null),
+        assetLabel: @js($asset?->displayName()),
         nipp: @js($user->nipp),
         nama: @js($user->nama_lengkap),
         draftKey: @js('kai.draft.ticket.'.$user->id),
@@ -105,7 +105,7 @@
 
                 <template x-if="selectedAsset">
                     <div class="mt-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-                        <p class="font-semibold text-slate-800" x-text="selectedAsset.kode_sarpras + ' - ' + selectedAsset.nama_aset"></p>
+                        <p class="font-semibold text-slate-800" x-text="selectedAsset.kode_sarpras + (selectedAsset.nama_aset && selectedAsset.nama_aset !== selectedAsset.kode_sarpras ? ' - ' + selectedAsset.nama_aset : '')"></p>
                         <p x-text="selectedAsset.unit + ' - kondisi: ' + selectedAsset.status_kondisi"></p>
                     </div>
                 </template>
@@ -121,6 +121,23 @@
                         </label>
                     </div>
                 </template>
+            </div>
+
+            <div>
+                <label class="kai-label" for="komponen-select">Komponen <span class="text-orange-600">*</span></label>
+                <select id="komponen-select" name="komponen" class="kai-field" required>
+                    <option value="">Pilih komponen</option>
+                    @foreach (\App\Models\Ticket::KOMPONEN_OPTIONS as $komponen)
+                        <option value="{{ $komponen }}" @selected(old('komponen') === $komponen)>{{ $komponen }}</option>
+                    @endforeach
+                </select>
+                <div x-show="form.komponen === 'Lainnya'" x-cloak class="mt-2">
+                    <label class="kai-label" for="komponen_lainnya">Nama komponen</label>
+                    <input id="komponen_lainnya" name="komponen_lainnya" x-model="form.komponen_lainnya" maxlength="100"
+                           placeholder="Contoh: Karpet lantai" class="kai-field">
+                </div>
+                @error('komponen') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                @error('komponen_lainnya') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
             </div>
 
             <div>

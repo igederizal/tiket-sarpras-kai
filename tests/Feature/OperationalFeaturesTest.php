@@ -336,6 +336,7 @@ class OperationalFeaturesTest extends TestCase
             'deskripsi_temuan' => 'Bearing berbunyi.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'high',
+            'komponen' => 'Bogie',
             'dampak_operasi' => 'normal',
         ])->assertRedirect();
 

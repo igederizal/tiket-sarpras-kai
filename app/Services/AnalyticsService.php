@@ -97,6 +97,28 @@ class AnalyticsService
     }
 
     /**
+     * @return array<int, array{komponen: string, jumlah: int, aktif: int}>
+     */
+    public function ticketsPerKomponen(User $user): array
+    {
+        return $this->tickets($user)
+            ->select([
+                'komponen',
+                DB::raw('COUNT(*) as jumlah'),
+                DB::raw("SUM(CASE WHEN status_tiket != 'closed' THEN 1 ELSE 0 END) as aktif"),
+            ])
+            ->groupBy('komponen')
+            ->orderByDesc('jumlah')
+            ->get()
+            ->map(fn (Ticket $row) => [
+                'komponen' => $row->komponen ?: 'Tanpa komponen',
+                'jumlah' => (int) $row->jumlah,
+                'aktif' => (int) $row->aktif,
+            ])
+            ->all();
+    }
+
+    /**
      * @return array{labels: array<int, string>, masuk: array<int, int>, selesai: array<int, int>}
      */
     public function monthlyTrend(User $user, int $months = 6): array

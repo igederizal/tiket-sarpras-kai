@@ -187,6 +187,7 @@ class TrainFormationImportTest extends TestCase
                 'judul_keluhan' => 'Temuan pada sarana formasi',
                 'deskripsi_temuan' => 'Periksa sarana.',
                 'lokasi_temuan' => 'Depo',
+                'komponen' => 'Interior',
                 'dampak_operasi' => 'normal',
             ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -249,6 +250,7 @@ class TrainFormationImportTest extends TestCase
             'judul_keluhan' => 'Sarana tidak terdaftar',
             'deskripsi_temuan' => 'Nomor sarana diisi manual.',
             'lokasi_temuan' => 'Depo',
+            'komponen' => 'Interior',
             'dampak_operasi' => 'normal',
         ])->assertSessionHasNoErrors()->assertRedirect();
 

@@ -39,6 +39,18 @@ class AsetSarpras extends Model
         });
     }
 
+    public function displayName(): string
+    {
+        $kode = trim((string) $this->kode_sarpras);
+        $nama = trim((string) $this->nama_aset);
+
+        if ($kode === '' || $nama === '' || $kode === $nama) {
+            return $kode !== '' ? $kode : $nama;
+        }
+
+        return "{$kode} - {$nama}";
+    }
+
     public function kategori(): BelongsTo
     {
         return $this->belongsTo(KategoriSarpras::class, 'kategori_id');

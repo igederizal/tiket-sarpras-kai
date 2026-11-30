@@ -30,6 +30,8 @@ Alpine.data('ticketForm', (config) => ({
         deskripsi_temuan: '',
         lokasi_temuan: '',
         dampak_operasi: 'normal',
+        komponen: '',
+        komponen_lainnya: '',
     },
     selectedAsset: null,
     duplicate: null,
@@ -47,6 +49,7 @@ Alpine.data('ticketForm', (config) => ({
     scannerError: '',
     scanner: null,
     select: null,
+    komponenSelect: null,
     draftTimer: null,
     draftDebounce: null,
 
@@ -76,7 +79,13 @@ Alpine.data('ticketForm', (config) => ({
             maxOptions: 20,
             placeholder: 'Ketik kode sarpras atau nama aset...',
             render: {
-                option: (item, escape) => `<div class="py-2 px-2"><div class="font-mono font-bold">${escape(item.kode_sarpras)}</div><div class="text-xs text-slate-500">${escape(item.nama_aset)}</div></div>`,
+                option: (item, escape) => {
+                    const kode = escape(item.kode_sarpras || '');
+                    const nama = escape(item.nama_aset || '');
+                    const namaBerbeda = item.nama_aset && item.nama_aset !== item.kode_sarpras;
+
+                    return `<div class="py-2 px-2"><div class="font-mono font-bold">${kode}</div>${namaBerbeda ? `<div class="text-xs text-slate-500">${nama}</div>` : ''}</div>`;
+                },
                 option_create: (data, escape) => `<div class="create py-2 px-2">Cari: <strong>${escape(data.input)}</strong></div>`,
             },
             load: async (query, callback) => {
@@ -95,6 +104,19 @@ Alpine.data('ticketForm', (config) => ({
             },
         });
 
+        this.komponenSelect = new window.TomSelect('#komponen-select', {
+            create: false,
+            maxItems: 1,
+            allowEmptyOption: true,
+            placeholder: 'Pilih komponen...',
+            onChange: (value) => {
+                this.form.komponen = value;
+                if (value !== 'Lainnya') {
+                    this.form.komponen_lainnya = '';
+                }
+            },
+        });
+
         if (this.config.assetKey) {
             this.select.addOption({ kode_sarpras: this.config.assetKey, nama_aset: this.config.assetLabel || '' });
             this.select.setValue(this.config.assetKey, true);
@@ -102,8 +124,9 @@ Alpine.data('ticketForm', (config) => ({
         }
 
         this.form.aset_id = this.select.getValue();
+        this.form.komponen = this.komponenSelect.getValue();
 
-        ['judul_keluhan', 'deskripsi_temuan', 'lokasi_temuan', 'dampak_operasi'].forEach((field) => {
+        ['judul_keluhan', 'deskripsi_temuan', 'lokasi_temuan', 'dampak_operasi', 'komponen', 'komponen_lainnya'].forEach((field) => {
             this.$watch('form.' + field, () => this.queueDraft());
         });
 
@@ -243,6 +266,10 @@ Alpine.data('ticketForm', (config) => ({
 
         this.form = { ...this.form, ...(record.form || {}) };
 
+        if (this.komponenSelect) {
+            this.komponenSelect.setValue(this.form.komponen || '', true);
+        }
+
         const aset = record.aset || (record.form || {}).aset_id;
         if (aset) {
             this.select.addOption({ kode_sarpras: aset, nama_aset: '' });
@@ -277,6 +304,8 @@ Alpine.data('ticketForm', (config) => ({
         data.append('deskripsi_temuan', this.form.deskripsi_temuan || '');
         data.append('lokasi_temuan', this.form.lokasi_temuan || '');
         data.append('dampak_operasi', this.form.dampak_operasi || 'normal');
+        data.append('komponen', this.form.komponen || '');
+        data.append('komponen_lainnya', this.form.komponen === 'Lainnya' ? (this.form.komponen_lainnya || '') : '');
 
         ['kereta_api_id', 'nomor_ka', 'nama_ka', 'nomor_sarana', 'sarana_manual'].forEach((field) => {
             const input = this.$el.querySelector('input[type="hidden"][name="' + field + '"]');
@@ -531,10 +560,14 @@ Alpine.data('ticketTrainPicker', (config) => ({
 
         this.assetSelect.clearOptions();
         this.assets.forEach((asset) => {
+            const label = asset.nama_aset && asset.nama_aset !== asset.kode_sarpras
+                ? asset.kode_sarpras + ' · ' + asset.nama_aset
+                : asset.kode_sarpras;
+
             this.assetSelect.addOption({
                 kode_sarpras: asset.kode_sarpras,
                 nama_aset: asset.nama_aset || '',
-                label: asset.kode_sarpras + ' · ' + (asset.nama_aset || ''),
+                label,
             });
         });
         this.assetSelect.refreshOptions(false);
