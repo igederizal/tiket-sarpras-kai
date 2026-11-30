@@ -124,6 +124,25 @@ class DailyCheckTest extends TestCase
         $this->assertSame('Rem berbunyi', DailyCheckItem::query()->firstOrFail()->deskripsi_temuan);
     }
 
+    public function test_dc_sees_trains_and_formation_assets_from_other_units(): void
+    {
+        $ownerUnit = $this->unit();
+        $otherUnit = UnitKerja::query()->create([
+            'kode_unit' => 'DEPO-DC-LAIN', 'nama_unit' => 'Depo Daily Check Lain',
+            'wilayah_daop' => 'Daop 6 Yogyakarta', 'tipe_unit' => 'depo_sarana',
+        ]);
+        $dc = $this->user('50002', 'dc', $otherUnit);
+        [$train, $asset] = $this->trainWithAsset($ownerUnit);
+
+        $this->actingAs($dc)->get(route('daily-checks.index'))
+            ->assertOk()
+            ->assertSee('Taksaka');
+
+        $this->actingAs($dc)->get(route('daily-checks.show', $train))
+            ->assertOk()
+            ->assertSee($asset->kode_sarpras);
+    }
+
     public function test_dc_cannot_change_ticket_status_or_open_rekap(): void
     {
         $unit = $this->unit();

@@ -67,21 +67,10 @@
 
         <section class="space-y-4 kai-card p-5 sm:p-6">
             <div class="kai-divider-heading">Informasi temuan</div>
-            <div class="mb-2 grid gap-3 sm:grid-cols-2" x-data="{
-                trainId: '', serial: '', manual: false, assets: [],
+            <div class="mb-2 grid gap-3 sm:grid-cols-2" x-data="ticketTrainPicker({
                 trains: @js($trains),
                 assetUrl: @js(route('trains.assets', ['keretaApi' => '__ID__'])),
-                selectedTrain() { return this.trains.find((item) => String(item.id) === String(this.trainId)) || null; },
-                async loadAssets() {
-                    if (! this.trainId) { this.assets = []; this.serial = ''; return; }
-                    try {
-                        const response = await fetch(this.assetUrl.replace('__ID__', encodeURIComponent(this.trainId)), { headers: { Accept: 'application/json' } });
-                        const payload = await response.json();
-                        this.assets = Array.isArray(payload) ? payload : [];
-                    } catch (error) { this.assets = []; }
-                    this.serial = '';
-                },
-            }">
+            })">
                 <input type="hidden" name="kereta_api_id" :value="manual ? '' : trainId">
                 <input type="hidden" name="nomor_ka" :value="manual ? '' : (selectedTrain()?.nomor_ka || '')">
                 <input type="hidden" name="nama_ka" :value="manual ? '' : (selectedTrain()?.nama_ka || '')">
@@ -89,20 +78,21 @@
                 <input type="hidden" name="sarana_manual" :value="manual ? '1' : ''">
                 <div>
                     <label class="kai-label" for="kereta_api_id">Nomor KA</label>
-                    <select id="kereta_api_id" x-model="trainId" x-on:change="loadAssets()" class="kai-field">
+                    <select id="kereta_api_id" x-ref="trainSelect" class="kai-field">
                         <option value="">Pilih KA</option>
-                        <template x-for="train in trains" :key="train.id"><option :value="train.id" x-text="train.nomor_ka + ' · ' + train.nama_ka"></option></template>
+                        @foreach ($trains as $train)
+                            <option value="{{ $train->id }}">{{ $train->nomor_ka }} · {{ $train->nama_ka }}</option>
+                        @endforeach
                     </select>
                     <p class="kai-field mt-2 bg-slate-50" x-text="selectedTrain()?.nama_ka || 'Nama KA terisi otomatis'"></p>
                 </div>
                 <div x-show="trainId && ! manual" x-cloak>
                     <label class="kai-label" for="nomor_sarana_formasi">Nomor sarana formasi</label>
-                    <select id="nomor_sarana_formasi" x-model="serial" x-on:change="$dispatch('formation-asset-selected', assets.find(asset => asset.kode_sarpras === serial))" class="kai-field" :disabled="manual">
+                    <select id="nomor_sarana_formasi" x-ref="assetSelect" class="kai-field">
                         <option value="">Pilih sarana</option>
-                        <template x-for="asset in assets" :key="asset.kode_sarpras"><option :value="asset.kode_sarpras" x-text="asset.kode_sarpras + ' · ' + asset.nama_aset"></option></template>
                     </select>
                 </div>
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="manual" x-on:change="manual ? trainId = '' : null"> Sarana tidak ada di daftar</label>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="manual"> Sarana tidak ada di daftar</label>
                 <div x-show="manual" x-cloak>
                     <label class="kai-label" for="nomor_sarana_manual">Nomor sarana manual</label>
                     <input id="nomor_sarana_manual" x-model="serial" class="kai-field" placeholder="Contoh: K1 XL 0 99 99">

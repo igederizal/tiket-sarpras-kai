@@ -17,14 +17,9 @@ class DailyCheckController extends Controller
 {
     public function __construct(private readonly TicketService $tickets) {}
 
-    public function index(Request $request): View
+    public function index(): View
     {
-        $user = $request->user();
         $trains = KeretaApi::query()
-            ->when($user->role === 'dc', fn ($query) => $query
-                ->whereHas('formasi', fn ($formation) => $formation
-                    ->whereNull('berlaku_sampai')
-                    ->whereHas('aset', fn ($asset) => $asset->where('unit_induk_id', $user->unit_kerja_id))))
             ->orderBy('nomor_ka')
             ->get(['id', 'nomor_ka', 'nama_ka']);
 
@@ -33,7 +28,6 @@ class DailyCheckController extends Controller
 
     public function show(Request $request, KeretaApi $keretaApi): View
     {
-        $user = $request->user();
         $tanggal = $request->date('tanggal')?->toDateString() ?? today()->toDateString();
         $check = DailyCheck::query()
             ->where('tanggal', $tanggal)
@@ -44,8 +38,6 @@ class DailyCheckController extends Controller
         $formations = FormasiKereta::query()
             ->where('kereta_api_id', $keretaApi->id)
             ->whereNull('berlaku_sampai')
-            ->when($user->role === 'dc', fn ($query) => $query
-                ->whereHas('aset', fn ($asset) => $asset->where('unit_induk_id', $user->unit_kerja_id)))
             ->with('aset:id,kode_sarpras,nama_aset')
             ->orderBy('posisi')
             ->get();

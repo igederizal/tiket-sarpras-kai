@@ -58,10 +58,6 @@ class TicketController extends Controller
         }
 
         $trains = KeretaApi::query()
-            ->when(! $user->hasAllUnitsAccess(), fn ($query) => $query
-                ->whereHas('formasi', fn ($formation) => $formation
-                    ->whereNull('berlaku_sampai')
-                    ->whereHas('aset', fn ($asset) => $asset->where('unit_induk_id', $user->unit_kerja_id))))
             ->orderBy('nomor_ka')
             ->get(['id', 'nomor_ka', 'nama_ka']);
 
@@ -121,12 +117,10 @@ class TicketController extends Controller
             ->with('status', "Tiket {$ticket->nomor_tiket} dibuat.");
     }
 
-    public function trainAssets(Request $request, KeretaApi $keretaApi): JsonResponse
+    public function trainAssets(KeretaApi $keretaApi): JsonResponse
     {
         return response()->json($keretaApi->formasi()
             ->whereNull('berlaku_sampai')
-            ->when(! $request->user()->hasAllUnitsAccess(), fn ($query) => $query
-                ->whereHas('aset', fn ($asset) => $asset->where('unit_induk_id', $request->user()->unit_kerja_id)))
             ->with('aset:id,kode_sarpras,nama_aset')
             ->orderBy('posisi')
             ->get()

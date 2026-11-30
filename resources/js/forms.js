@@ -439,6 +439,139 @@ Alpine.data('ticketForm', (config) => ({
     },
 }));
 
+Alpine.data('ticketTrainPicker', (config) => ({
+    trains: config.trains,
+    assetUrl: config.assetUrl,
+    trainId: '',
+    serial: '',
+    manual: false,
+    assets: [],
+    trainSelect: null,
+    assetSelect: null,
+
+    init() {
+        this.$nextTick(() => {
+            this.trainSelect = new window.TomSelect(this.$refs.trainSelect, {
+                create: false,
+                maxItems: 1,
+                allowEmptyOption: true,
+                placeholder: 'Ketik nomor atau nama KA...',
+                onChange: (value) => {
+                    this.trainId = value;
+                    this.loadAssets();
+                },
+            });
+
+            this.assetSelect = new window.TomSelect(this.$refs.assetSelect, {
+                create: false,
+                maxItems: 1,
+                allowEmptyOption: true,
+                valueField: 'kode_sarpras',
+                labelField: 'label',
+                searchField: ['kode_sarpras', 'nama_aset'],
+                placeholder: 'Ketik nomor sarana...',
+                onChange: (value) => {
+                    this.serial = value;
+                    const asset = this.assets.find((item) => String(item.kode_sarpras) === String(value));
+                    if (asset) {
+                        this.$dispatch('formation-asset-selected', asset);
+                    }
+                },
+            });
+
+            this.syncAssetOptions();
+        });
+
+        this.$watch('manual', (value) => {
+            if (value) {
+                this.clearTrain();
+            }
+        });
+    },
+
+    selectedTrain() {
+        return this.trains.find((item) => String(item.id) === String(this.trainId)) || null;
+    },
+
+    async loadAssets() {
+        if (!this.trainId) {
+            this.assets = [];
+            this.serial = '';
+            this.$nextTick(() => this.syncAssetOptions());
+            return;
+        }
+
+        const trainId = this.trainId;
+
+        try {
+            const response = await fetch(this.assetUrl.replace('__ID__', encodeURIComponent(trainId)), { headers: { Accept: 'application/json' } });
+            const payload = await response.json();
+
+            if (String(this.trainId) !== String(trainId)) {
+                return;
+            }
+
+            this.assets = Array.isArray(payload) ? payload : [];
+        } catch (error) {
+            if (String(this.trainId) !== String(trainId)) {
+                return;
+            }
+
+            this.assets = [];
+        }
+
+        this.serial = '';
+        this.$nextTick(() => this.syncAssetOptions());
+    },
+
+    syncAssetOptions() {
+        if (!this.assetSelect) {
+            return;
+        }
+
+        this.assetSelect.clearOptions();
+        this.assets.forEach((asset) => {
+            this.assetSelect.addOption({
+                kode_sarpras: asset.kode_sarpras,
+                nama_aset: asset.nama_aset || '',
+                label: asset.kode_sarpras + ' · ' + (asset.nama_aset || ''),
+            });
+        });
+        this.assetSelect.refreshOptions(false);
+        this.assetSelect.setValue('', true);
+    },
+
+    clearTrain() {
+        this.trainId = '';
+        this.serial = '';
+        this.assets = [];
+
+        if (this.trainSelect) {
+            this.trainSelect.setValue('', true);
+        }
+
+        this.syncAssetOptions();
+    },
+}));
+
+Alpine.data('dailyCheckTrainPicker', (config) => ({
+    init() {
+        this.$nextTick(() => {
+            new window.TomSelect(this.$el, {
+                create: false,
+                maxItems: 1,
+                allowEmptyOption: true,
+                placeholder: 'Ketik nomor atau nama KA...',
+                onChange: (value) => {
+                    if (value) {
+                        window.location.href = config.url.replace('__ID__', encodeURIComponent(value));
+                    }
+                },
+            });
+        });
+    },
+}));
+
 Alpine.data('qrScanner', () => ({
     scanner: null,
     error: '',

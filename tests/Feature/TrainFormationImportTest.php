@@ -205,6 +205,39 @@ class TrainFormationImportTest extends TestCase
         }
     }
 
+    public function test_cross_unit_technician_sees_all_trains_and_formation_assets(): void
+    {
+        $ownerUnit = $this->unit();
+        $otherUnit = UnitKerja::query()->create([
+            'kode_unit' => 'DEPO-KRT-SLO',
+            'nama_unit' => 'Depo Kereta Solo Balapan',
+            'wilayah_daop' => 'Daop 6 Yogyakarta',
+            'tipe_unit' => 'depo_sarana',
+        ]);
+        $path = $this->fixtureWorkbook();
+
+        try {
+            $this->runImport($path, $ownerUnit);
+
+            $technician = $this->technician($otherUnit);
+            $train = KeretaApi::query()->where('nama_ka', 'Taksaka')->firstOrFail();
+            $asset = AsetSarpras::query()->where('kode_sarpras', 'K1 LUX NG 0 24 04')->firstOrFail();
+
+            $this->assertSame($ownerUnit->id, $asset->unit_induk_id);
+
+            $this->actingAs($technician)->get('/tiket/baru')
+                ->assertOk()
+                ->assertSee('KA 1 / 2')
+                ->assertSee('Progo');
+
+            $this->actingAs($technician)->get(route('trains.assets', $train))
+                ->assertOk()
+                ->assertJsonFragment(['kode_sarpras' => $asset->kode_sarpras]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function test_manual_sarana_ticket_can_be_created_without_asset_or_train(): void
     {
         $unit = $this->unit();
