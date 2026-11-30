@@ -15,7 +15,6 @@ class DatabaseSeeder extends Seeder
             UnitKerjaSeeder::class,
             UserSeeder::class,
             KategoriSarprasSeeder::class,
-            AsetSarprasSeeder::class,
         ]);
     }
 }

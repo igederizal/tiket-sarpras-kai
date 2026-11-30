@@ -11,97 +11,57 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        $unitIds = UnitKerja::query()->pluck('id', 'kode_unit');
+        $unitId = UnitKerja::query()->where('kode_unit', 'DEPO-KRT-YK')->value('id');
 
         $users = [
             [
                 'nipp' => '10001',
-                'nama_lengkap' => 'Ahmad Fauzi',
-                'email' => 'ahmad.fauzi@kai.id',
-                'no_hp' => '081210001001',
+                'nama_lengkap' => 'Admin Daop 6',
+                'email' => 'admin.daop6@kai.id',
+                'no_hp' => null,
                 'role' => 'admin',
                 'spesialisasi_tka' => null,
-                'unit_kerja_id' => $unitIds['DAOP-1'],
+                'unit_kerja_id' => $unitId,
                 'password' => 'admin123',
-            ],
-            [
-                'nipp' => '10002',
-                'nama_lengkap' => 'Siti Nurhaliza',
-                'email' => 'siti.nurhaliza@kai.id',
-                'no_hp' => '081210001002',
-                'role' => 'admin',
-                'spesialisasi_tka' => null,
-                'unit_kerja_id' => $unitIds['DEPO-KRT-JKTK'],
-                'password' => 'admin123',
-            ],
-            [
-                'nipp' => '20001',
-                'nama_lengkap' => 'Budi Santoso',
-                'email' => 'budi.santoso@kai.id',
-                'no_hp' => '081220002001',
-                'role' => 'tka',
-                'spesialisasi_tka' => 'Mekanik',
-                'unit_kerja_id' => $unitIds['DEPO-LOK-JNG'],
-                'password' => 'tka123',
-            ],
-            [
-                'nipp' => '20002',
-                'nama_lengkap' => 'Rizky Pratama',
-                'email' => 'rizky.pratama@kai.id',
-                'no_hp' => '081220002002',
-                'role' => 'tka',
-                'spesialisasi_tka' => 'Elektrik',
-                'unit_kerja_id' => $unitIds['DEPO-KRT-JKTK'],
-                'password' => 'tka123',
-            ],
-            [
-                'nipp' => '20003',
-                'nama_lengkap' => 'Dedi Kurniawan',
-                'email' => 'dedi.kurniawan@kai.id',
-                'no_hp' => '081220002003',
-                'role' => 'tka',
-                'spesialisasi_tka' => 'Sinyal',
-                'unit_kerja_id' => $unitIds['RESOR-JR-MGR'],
-                'password' => 'tka123',
             ],
             [
                 'nipp' => '30001',
-                'nama_lengkap' => 'Hendra Wijaya',
-                'email' => 'hendra.wijaya@kai.id',
-                'no_hp' => '081230003001',
+                'nama_lengkap' => 'Management Daop 6',
+                'email' => 'management.daop6@kai.id',
+                'no_hp' => null,
                 'role' => 'management',
                 'spesialisasi_tka' => null,
-                'unit_kerja_id' => $unitIds['PUSAT'],
+                'unit_kerja_id' => $unitId,
                 'password' => 'manajemen123',
             ],
             [
-                'nipp' => '30002',
-                'nama_lengkap' => 'Dewi Anggraini',
-                'email' => 'dewi.anggraini@kai.id',
-                'no_hp' => '081230003002',
-                'role' => 'management',
-                'spesialisasi_tka' => null,
-                'unit_kerja_id' => $unitIds['DAOP-1'],
-                'password' => 'manajemen123',
-            ],
-            [
-                'nipp' => '40001',
-                'nama_lengkap' => 'Andi Prasetyo',
-                'email' => 'andi.prasetyo@kai.id',
-                'no_hp' => '081240004001',
+                'nipp' => '40002',
+                'nama_lengkap' => 'Slamet Riyadi',
+                'email' => 'slamet.riyadi@kai.id',
+                'no_hp' => '081240004002',
                 'role' => 'kupt',
                 'spesialisasi_tka' => null,
-                'unit_kerja_id' => $unitIds['DEPO-LOK-JNG'],
+                'unit_kerja_id' => $unitId,
                 'password' => 'kupt123',
             ],
             [
-                'nipp' => '50001',
-                'nama_lengkap' => 'Dian Lestari',
-                'email' => 'dian.lestari@kai.id',
-                'no_hp' => '081250005001',
+                'nipp' => '20004',
+                'nama_lengkap' => 'Joko Prasetyo',
+                'email' => 'joko.prasetyo@kai.id',
+                'no_hp' => '081220002004',
+                'role' => 'tka',
+                'spesialisasi_tka' => 'Mekanik',
+                'unit_kerja_id' => $unitId,
+                'password' => 'tka123',
+            ],
+            [
+                'nipp' => '50002',
+                'nama_lengkap' => 'Bambang Sutrisno',
+                'email' => 'bambang.sutrisno@kai.id',
+                'no_hp' => '081250005002',
                 'role' => 'dc',
                 'spesialisasi_tka' => null,
-                'unit_kerja_id' => $unitIds['DEPO-LOK-JNG'],
+                'unit_kerja_id' => $unitId,
                 'password' => 'dc123',
             ],
         ];
@@ -112,7 +72,7 @@ class UserSeeder extends Seeder
 
             User::updateOrCreate(
                 ['nipp' => $data['nipp']],
-                [...$data, 'password' => Hash::make($password), 'is_active' => true]
+                [...$data, 'password' => Hash::make($password), 'is_active' => true, 'must_change_password' => false]
             );
         }
     }
