@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AsetSarpras;
 use App\Models\KategoriSarpras;
+use App\Models\KeretaApi;
 use App\Models\Ticket;
 use App\Models\UnitKerja;
 use App\Models\User;
@@ -166,5 +167,80 @@ class DashboardRefinementTest extends TestCase
         $this->assertSame(['label' => 'Lewat SLA', 'level' => 'lewat'], $late->slaRemaining());
 
         $this->actingAs($tka)->get('/')->assertOk()->assertSee('Lewat SLA');
+    }
+
+    public function test_admin_dashboard_cards_link_to_data_pages_and_hide_ticket_link(): void
+    {
+        $unit = $this->unit();
+        $admin = $this->user('10001', 'admin', $unit);
+
+        $response = $this->actingAs($admin)->get('/');
+
+        $response->assertOk()
+            ->assertSee('Ringkasan Sistem')
+            ->assertSee('href="'.route('admin.unit-kerja.index').'"', false)
+            ->assertSee('href="'.route('trains.index').'"', false)
+            ->assertSee('href="'.route('aset.index').'"', false)
+            ->assertSee('href="'.route('admin.users.index', ['role' => 'admin']).'"', false)
+            ->assertSee('href="'.route('admin.users.index', ['role' => 'management']).'"', false)
+            ->assertSee('href="'.route('admin.users.index', ['role' => 'kupt']).'"', false)
+            ->assertSee('href="'.route('admin.users.index', ['role' => 'tka']).'"', false)
+            ->assertSee('href="'.route('admin.users.index', ['role' => 'dc']).'"', false)
+            ->assertSee('Tiket Aktif')
+            ->assertDontSee('href="'.route('tickets.index').'"', false)
+            ->assertSee(route('admin.users.create'), false)
+            ->assertSee(route('admin.unit-kerja.index').'#tambah-unit', false)
+            ->assertDontSee('Perlu Perhatian');
+    }
+
+    public function test_admin_no_longer_sees_report_menu_and_other_roles_keep_it(): void
+    {
+        $unit = $this->unit();
+        $admin = $this->user('10001', 'admin', $unit);
+        $management = $this->user('30001', 'management', $unit);
+        $kupt = $this->user('40001', 'kupt', $unit);
+
+        $this->actingAs($admin)->get('/')
+            ->assertOk()
+            ->assertDontSee('Laporan')
+            ->assertSee('Aset & Stamformasi')
+            ->assertSee('Manajemen User')
+            ->assertSee('Unit Kerja');
+
+        $this->actingAs($management)->get('/')->assertOk()->assertSee('Laporan');
+        $this->actingAs($kupt)->get('/')->assertOk()->assertSee('Laporan');
+    }
+
+    public function test_admin_user_filter_by_role_works(): void
+    {
+        $unit = $this->unit();
+        $admin = $this->user('10001', 'admin', $unit);
+        $this->user('20001', 'tka', $unit);
+        $this->user('30001', 'management', $unit);
+
+        $response = $this->actingAs($admin)->get(route('admin.users.index', ['role' => 'tka']));
+
+        $response->assertOk()
+            ->assertSee('20001')
+            ->assertDontSee('30001')
+            ->assertSee('value="tka" selected', false);
+    }
+
+    public function test_admin_attention_panel_appears_only_with_problem_data(): void
+    {
+        $unit = $this->unit();
+        $admin = $this->user('10001', 'admin', $unit);
+
+        $this->actingAs($admin)->get('/')->assertOk()->assertDontSee('Perlu Perhatian');
+
+        User::query()->whereKey($admin->id)->update(['must_change_password' => true]);
+        KeretaApi::query()->create(['nomor_ka' => 'KA-01', 'nama_ka' => 'Tanpa Formasi']);
+
+        $this->actingAs($admin)->get('/')
+            ->assertOk()
+            ->assertSee('Perlu Perhatian')
+            ->assertSee('1 pengguna masih memakai password awal')
+            ->assertSee('1 KA belum memiliki formasi')
+            ->assertSee(route('trains.index'), false);
     }
 }

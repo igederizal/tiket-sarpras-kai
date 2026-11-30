@@ -21,6 +21,7 @@ class UserManagementController extends Controller
 
     public function index(Request $request): View
     {
+        $roleFilter = $request->string('role')->toString();
         $users = User::query()
             ->with('unitKerja:id,nama_unit')
             ->when($request->filled('q'), function ($q) use ($request) {
@@ -30,7 +31,7 @@ class UserManagementController extends Controller
                     ->orWhere('nama_lengkap', 'like', "%{$term}%")
                     ->orWhere('email', 'like', "%{$term}%"));
             })
-            ->when($request->filled('role'), fn ($q) => $q->where('role', $request->string('role')->toString()))
+            ->when(in_array($roleFilter, self::ROLES, true), fn ($q) => $q->where('role', $roleFilter))
             ->orderBy('nipp')
             ->paginate(20)
             ->withQueryString();

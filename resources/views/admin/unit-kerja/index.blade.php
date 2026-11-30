@@ -53,7 +53,7 @@
             <div class="border-t border-kai-line px-4 py-3">{{ $units->links() }}</div>
         </div>
 
-        <form method="POST" action="{{ route('admin.unit-kerja.store') }}" class="space-y-3 kai-card p-5">
+        <form id="tambah-unit" method="POST" action="{{ route('admin.unit-kerja.store') }}" class="space-y-3 kai-card p-5">
             @csrf
             <div class="flex items-center gap-3 border-b border-kai-line pb-3">
                 <span class="kai-icon-box"><svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 9h.01M15 9h.01M9 12h.01M15 12h.01"/></svg></span>
