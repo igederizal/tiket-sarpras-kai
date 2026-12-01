@@ -14,8 +14,7 @@ class TicketNotification extends Mailable
         public readonly string $tipe,
         public readonly string $judul,
         public readonly string $keterangan,
-    ) {
-    }
+    ) {}
 
     public function envelope(): Envelope
     {

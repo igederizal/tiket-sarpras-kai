@@ -61,7 +61,7 @@ class ReportController extends Controller
 
         $criticalTickets = Ticket::query()
             ->with(['aset.kategori:id,nama_kategori', 'aset.unitInduk:id,nama_unit', 'teknisi:id,nama_lengkap', 'pelapor:id,nama_lengkap'])
-            ->when(! $user->hasAllUnitsAccess(), fn (Builder $q) => $q->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
+            ->inUserUnits($user)
             ->when(! empty($filters['dari']), fn (Builder $q) => $q->whereDate('created_at', '>=', $filters['dari']))
             ->when(! empty($filters['sampai']), fn (Builder $q) => $q->whereDate('created_at', '<=', $filters['sampai']))
             ->when(! empty($filters['status']), fn (Builder $q) => $q->where('status_tiket', $filters['status']))

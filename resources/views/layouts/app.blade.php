@@ -279,21 +279,29 @@
             @endforeach
         </div>
     </nav>
-    <div class="fixed bottom-20 right-3 z-30 flex flex-col gap-2 lg:hidden">
-        @if (in_array(auth()->user()->role, ['management', 'kupt'], true))
-            <a href="{{ route('reports.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Laporan</a>
-        @endif
-        @if (auth()->user()->role === 'admin')
-            <a href="{{ route('admin.users.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Pengguna</a>
-            <a href="{{ route('admin.unit-kerja.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Unit</a>
-        @endif
-        @if (in_array(auth()->user()->role, ['dc', 'kupt'], true))
-            <a href="{{ route('daily-checks.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Daily Check</a>
-        @endif
-        @if (auth()->user()->role === 'kupt')
-            <a href="{{ route('daily-checks.rekap') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Rekap DC</a>
-        @endif
-        <a href="{{ route('password.edit') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Password</a>
+    <div class="fixed bottom-20 right-3 z-30 flex flex-col items-end gap-2 lg:hidden" x-data="{ open: false }">
+        <div x-show="open" x-cloak class="flex flex-col items-end gap-2">
+            @if (in_array(auth()->user()->role, ['management', 'kupt'], true))
+                <a href="{{ route('reports.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Laporan</a>
+            @endif
+            @if (auth()->user()->role === 'admin')
+                <a href="{{ route('admin.users.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Pengguna</a>
+                <a href="{{ route('admin.unit-kerja.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Unit</a>
+            @endif
+            @if (in_array(auth()->user()->role, ['dc', 'kupt'], true))
+                <a href="{{ route('daily-checks.index') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Daily Check</a>
+            @endif
+            @if (auth()->user()->role === 'kupt')
+                <a href="{{ route('daily-checks.rekap') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Rekap DC</a>
+            @endif
+            <a href="{{ route('password.edit') }}" class="rounded-lg bg-kai-navy px-3 py-2 text-xs font-semibold text-white shadow">Password</a>
+        </div>
+        <button type="button" x-on:click="open = !open" x-bind:aria-expanded="open" aria-label="Aksi cepat"
+            class="grid h-12 w-12 place-items-center rounded-full bg-kai-navy text-white shadow-lg transition hover:bg-kai-navy-soft">
+            <svg class="h-5 w-5 transition" x-bind:class="open && 'rotate-45'" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+        </button>
     </div>
 </div>
 @stack('scripts')

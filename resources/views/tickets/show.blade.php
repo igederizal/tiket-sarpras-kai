@@ -138,7 +138,7 @@
         <section class="kai-card p-4">
             <h2 class="mb-3 text-sm font-bold uppercase tracking-wide text-slate-600">Ubah status</h2>
             <form method="POST" action="{{ route('tickets.status', $ticket) }}" enctype="multipart/form-data"
-                  x-data="{ busy: false, status: @js(old('status_tiket', $availableTransitions[0])) }" x-on:submit.prevent="busy = true; window.KAI.watermarkFiles($refs.foto, { nipp: @js(auth()->user()->nipp), nama: @js(auth()->user()->nama_lengkap), kode_sarpras: @js($ticket->aset->kode_sarpras) }).then(() => { busy = false; $el.submit(); })"
+                  x-data="{ busy: false, status: @js(old('status_tiket', $availableTransitions[0])) }" x-on:submit.prevent="busy = true; window.KAI.watermarkFiles($refs.foto, { nipp: @js(auth()->user()->nipp), nama: @js(auth()->user()->nama_lengkap), kode_sarpras: @js($ticket->aset?->kode_sarpras ?? $ticket->nomor_sarana) }).then(() => { busy = false; $el.submit(); })"
                   class="space-y-3">
                 @csrf
                 @method('PATCH')

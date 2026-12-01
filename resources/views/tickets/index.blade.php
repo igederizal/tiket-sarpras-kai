@@ -27,7 +27,7 @@
     <form method="GET" class="kai-card flex flex-col gap-3 p-3.5 sm:flex-row">
         <div class="relative min-w-0 flex-1">
             <svg class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-kai-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input name="q" value="{{ request('q') }}" placeholder="Cari nomor tiket, judul keluhan, atau kode aset..."
+            <input name="q" value="{{ request('q') }}" placeholder="Cari nomor tiket, judul, atau kode aset"
                    class="kai-field pl-9.5">
         </div>
         <div class="sm:w-44">
@@ -79,11 +79,13 @@
                                 <span class="font-semibold text-kai-navy">{{ trim(($ticket->nomor_ka ?? '').' '.($ticket->nama_ka ?? '')) }} · {{ $ticket->nomor_sarana }}</span>
                                 <span>•</span>
                             @endif
-                            <span class="font-medium text-slate-800">{{ $ticket->aset?->displayName() ?: '-' }}</span>
-                            <span>•</span>
+                            @if ($ticket->aset)
+                                <span class="font-medium text-slate-800">{{ $ticket->aset->displayName() }}</span>
+                                <span>•</span>
+                            @endif
                             <span>Komponen: <strong class="text-slate-800">{{ $ticket->komponen ?: '-' }}</strong></span>
                             <span>•</span>
-                            <span>Unit: {{ $ticket->aset?->unitInduk?->nama_unit }}</span>
+                            <span>Unit: {{ $ticket->aset?->unitInduk?->nama_unit ?? $ticket->pelapor?->unitKerja?->nama_unit }}</span>
                             <span>•</span>
                             <span>Teknisi: <strong class="text-slate-800">{{ $ticket->teknisi?->nama_lengkap ?? 'Belum ditugaskan' }}</strong></span>
                         </div>

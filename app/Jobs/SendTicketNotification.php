@@ -17,9 +17,7 @@ class SendTicketNotification implements ShouldQueue
 
     public int $backoff = 30;
 
-    public function __construct(public readonly int $notificationId)
-    {
-    }
+    public function __construct(public readonly int $notificationId) {}
 
     public function handle(): void
     {

@@ -28,8 +28,8 @@ class TicketController extends Controller
         $active = $request->string('status', 'aktif')->toString();
 
         $baseQuery = Ticket::query()
-            ->when($user->role === 'tka', fn ($q) => $q->where('teknisi_id', $user->id))
-            ->when(! $user->hasAllUnitsAccess(), fn ($q) => $q->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id)));
+            ->inUserUnits($user)
+            ->when($user->role === 'tka', fn ($q) => $q->where('teknisi_id', $user->id));
 
         $komponenOptions = array_values(array_unique(array_merge(
             array_values(array_diff(Ticket::KOMPONEN_OPTIONS, ['Lainnya'])),
@@ -168,7 +168,7 @@ class TicketController extends Controller
             'teknisiList' => User::query()
                 ->where('role', 'tka')
                 ->where('is_active', true)
-                ->where('unit_kerja_id', $ticket->aset->unit_induk_id)
+                ->where('unit_kerja_id', $ticket->aset?->unit_induk_id ?? $ticket->pelapor?->unit_kerja_id)
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nipp']),
             'canUpdate' => $this->canUpdate($request->user(), $ticket),
@@ -362,7 +362,9 @@ class TicketController extends Controller
 
     private function assertTicketInUserUnit(User $user, Ticket $ticket): void
     {
-        abort_unless((int) $ticket->aset?->unit_induk_id === (int) $user->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
+        $unitId = $ticket->aset?->unit_induk_id ?? $ticket->pelapor?->unit_kerja_id;
+
+        abort_unless((int) $unitId === (int) $user->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
     }
 
     private function canUpdate(User $user, Ticket $ticket): bool

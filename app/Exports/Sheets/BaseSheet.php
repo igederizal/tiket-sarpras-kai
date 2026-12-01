@@ -11,11 +11,9 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-abstract class BaseSheet implements ShouldAutoSize, WithStyles, WithEvents
+abstract class BaseSheet implements ShouldAutoSize, WithEvents, WithStyles
 {
-    public function __construct(protected readonly User $user)
-    {
-    }
+    public function __construct(protected readonly User $user) {}
 
     public function styles(Worksheet $sheet): ?array
     {

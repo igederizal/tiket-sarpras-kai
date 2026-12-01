@@ -114,7 +114,7 @@ class DashboardController extends Controller
                     });
             });
         } elseif (! $user->hasAllUnitsAccess()) {
-            $query->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id));
+            $query->inUserUnits($user);
         }
 
         if ($user->role === 'dc') {
@@ -163,7 +163,7 @@ class DashboardController extends Controller
             'pendingCount' => $this->analytics->pendingCount($user),
             'kritis' => Ticket::query()
                 ->with(['aset:id,kode_sarpras,nama_aset', 'teknisi:id,nama_lengkap'])
-                ->when(! $user->hasAllUnitsAccess(), fn (Builder $q) => $q->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $user->unit_kerja_id)))
+                ->inUserUnits($user)
                 ->where('status_tiket', '!=', 'closed')
                 ->where(fn (Builder $q) => $q->where('urgensi', 'critical')->orWhere('is_escalated', true))
                 ->latest('id')

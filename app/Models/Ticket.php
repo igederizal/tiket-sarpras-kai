@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -112,6 +113,19 @@ class Ticket extends Model
     public function aset(): BelongsTo
     {
         return $this->belongsTo(AsetSarpras::class, 'aset_id');
+    }
+
+    public function scopeInUserUnits(Builder $query, User $user): Builder
+    {
+        if ($user->hasAllUnitsAccess()) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $inner) use ($user) {
+            $inner->whereHas('aset', fn (Builder $aset) => $aset->where('unit_induk_id', $user->unit_kerja_id))
+                ->orWhere(fn (Builder $manual) => $manual->whereNull('aset_id')
+                    ->whereHas('pelapor', fn (Builder $pelapor) => $pelapor->where('unit_kerja_id', $user->unit_kerja_id)));
+        });
     }
 
     public function pelapor(): BelongsTo

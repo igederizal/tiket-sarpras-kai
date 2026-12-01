@@ -23,10 +23,8 @@ class AnalyticsService
 
     public function tickets(User $user): Builder
     {
-        return Ticket::query()->when(
-            ! $user->hasAllUnitsAccess(),
-            fn (Builder $q) => $q->whereHas('aset', fn (Builder $a) => $a->where('unit_induk_id', $user->unit_kerja_id)),
-        )->when($user->role === 'tka', fn (Builder $q) => $q->where('teknisi_id', $user->id));
+        return Ticket::query()->inUserUnits($user)
+            ->when($user->role === 'tka', fn (Builder $q) => $q->where('teknisi_id', $user->id));
     }
 
     /**

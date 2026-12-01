@@ -29,8 +29,12 @@ class TicketService
 
     public function __construct(private readonly NotificationService $notifications) {}
 
-    public function activeTicketFor(AsetSarpras $asset, ?int $exceptTicketId = null): ?Ticket
+    public function activeTicketFor(?AsetSarpras $asset, ?int $exceptTicketId = null): ?Ticket
     {
+        if (! $asset) {
+            return null;
+        }
+
         return Ticket::query()
             ->where('aset_id', $asset->id)
             ->where('status_tiket', '!=', 'closed')
@@ -46,11 +50,13 @@ class TicketService
         }
 
         if ($ticket->status_tiket === 'open' && $ticket->teknisi_id === null) {
-            if ($actor->role === 'tka' && $actor->is_active && (int) $ticket->aset?->unit_induk_id === (int) $actor->unit_kerja_id) {
+            $unitId = $this->ticketUnitId($ticket);
+
+            if ($actor->role === 'tka' && $actor->is_active && $unitId === (int) $actor->unit_kerja_id) {
                 return ['claim'];
             }
 
-            if ($actor->role === 'kupt' && (int) $ticket->aset?->unit_induk_id === (int) $actor->unit_kerja_id) {
+            if ($actor->role === 'kupt' && $unitId === (int) $actor->unit_kerja_id) {
                 return ['assign'];
             }
 
@@ -261,13 +267,13 @@ class TicketService
 
             $ticket->save();
 
-            if ($to === 'closed' && ! $this->activeTicketFor($ticket->aset, $ticket->id)) {
+            if ($to === 'closed' && $ticket->aset && ! $this->activeTicketFor($ticket->aset, $ticket->id)) {
                 $ticket->aset->forceFill([
                     'status_kondisi' => $ticket->aset->status_kondisi === 'afkir' ? 'afkir' : 'bagus',
                 ])->save();
             }
 
-            if ($to === 'on_progress' && in_array($ticket->aset->status_kondisi, ['bagus', 'cacat_minor'], true)) {
+            if ($to === 'on_progress' && $ticket->aset && in_array($ticket->aset->status_kondisi, ['bagus', 'cacat_minor'], true)) {
                 $ticket->aset->forceFill(['status_kondisi' => 'dalam_perbaikan'])->save();
             }
 
@@ -297,7 +303,7 @@ class TicketService
             ->whereKey($keTeknisiId)
             ->where('role', 'tka')
             ->where('is_active', true)
-            ->where('unit_kerja_id', $ticket->aset->unit_induk_id)
+            ->where('unit_kerja_id', $this->ticketUnitId($ticket))
             ->first();
 
         if (! $target) {
@@ -393,6 +399,11 @@ class TicketService
             return;
         }
 
-        abort_unless((int) $ticket->aset?->unit_induk_id === (int) $actor->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
+        abort_unless($this->ticketUnitId($ticket) === (int) $actor->unit_kerja_id, 403, 'Tiket di luar unit kerja Anda.');
+    }
+
+    private function ticketUnitId(Ticket $ticket): int
+    {
+        return (int) ($ticket->aset?->unit_induk_id ?? $ticket->pelapor?->unit_kerja_id);
     }
 }
