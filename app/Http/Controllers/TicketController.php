@@ -154,7 +154,7 @@ class TicketController extends Controller
         $ticket->load([
             'aset.kategori',
             'aset.unitInduk',
-            'pelapor:id,nama_lengkap,nipp',
+            'pelapor:id,nama_lengkap,nipp,unit_kerja_id',
             'teknisi:id,nama_lengkap,nipp',
             'adminVerifikator:id,nama_lengkap',
             'logs.user:id,nama_lengkap,nipp',

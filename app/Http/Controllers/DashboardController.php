@@ -110,7 +110,7 @@ class DashboardController extends Controller
                     ->orWhere(function ($pool) use ($user) {
                         $pool->where('status_tiket', 'open')
                             ->whereNull('teknisi_id')
-                            ->whereHas('aset', fn ($a) => $a->where('unit_induk_id', $user->unit_kerja_id));
+                            ->inUserUnits($user);
                     });
             });
         } elseif (! $user->hasAllUnitsAccess()) {
