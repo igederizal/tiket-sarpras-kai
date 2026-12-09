@@ -36,7 +36,7 @@
                 @foreach ($row as $label)
                     <td>
                         <div class="label">
-                            <img src="data:image/png;base64,{{ $label['qr'] }}" alt="QR {{ $label['kode_sarpras'] }}">
+                            <img src="data:image/svg+xml;base64,{{ $label['qr'] }}" alt="QR {{ $label['kode_sarpras'] }}">
                             <div class="kode">{{ $label['kode_sarpras'] }}</div>
                             <div class="nama">{{ $label['nama_aset'] }}</div>
                             <div class="unit">{{ $label['unit'] ?? '-' }}</div>

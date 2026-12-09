@@ -86,7 +86,7 @@ class TicketController extends Controller
         ]);
     }
 
-    public function store(StoreTicketRequest $request): RedirectResponse
+    public function store(StoreTicketRequest $request): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
         $train = null;
@@ -127,13 +127,13 @@ class TicketController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'redirect' => route('tickets.show', $ticket),
+                'redirect' => route('tickets.index'),
                 'nomor_tiket' => $ticket->nomor_tiket,
             ], 201);
         }
 
         return redirect()
-            ->route('tickets.show', $ticket)
+            ->route('tickets.index')
             ->with('status', "Tiket {$ticket->nomor_tiket} dibuat.");
     }
 
@@ -168,6 +168,7 @@ class TicketController extends Controller
             'teknisiList' => User::query()
                 ->where('role', 'tka')
                 ->where('is_active', true)
+                ->whereKeyNot($request->user()->id)
                 ->where('unit_kerja_id', $ticket->aset?->unit_induk_id ?? $ticket->pelapor?->unit_kerja_id)
                 ->orderBy('nama_lengkap')
                 ->get(['id', 'nama_lengkap', 'nipp']),
@@ -179,6 +180,7 @@ class TicketController extends Controller
                 && $ticket->teknisi_id === null,
             'canAssign' => $request->user()->role === 'kupt'
                 && $ticket->status_tiket === 'open',
+            'canTakeover' => $request->user()->role === 'kupt' && $ticket->status_tiket !== 'closed' && (int) $ticket->teknisi_id !== (int) $request->user()->id,
             'canReopen' => in_array($request->user()->role, ['kupt', 'admin'], true)
                 && $ticket->status_tiket === 'closed',
         ]);
@@ -234,6 +236,13 @@ class TicketController extends Controller
         return back()->with('status', 'Tiket berhasil diambil.');
     }
 
+    public function takeover(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $this->tickets->takeover($request->user(), $ticket);
+
+        return back()->with('status', 'Tiket berhasil diambil alih.');
+    }
+
     public function assign(Request $request, Ticket $ticket): RedirectResponse
     {
         $data = $request->validate(['teknisi_id' => ['required', 'exists:users,id']]);
@@ -264,6 +273,7 @@ class TicketController extends Controller
     {
         $asset = $this->findAccessibleAsset($request->string('kode_sarpras')->toString(), $request->user());
         $active = $this->tickets->activeTicketFor($asset);
+        $activeTickets = Ticket::query()->where('aset_id', $asset->id)->where('status_tiket', '!=', 'closed')->orderByDesc('id')->get();
 
         return response()->json([
             'aset' => [
@@ -274,6 +284,13 @@ class TicketController extends Controller
                 'unit' => $asset->unitInduk?->nama_unit,
             ],
             'duplikat' => $active !== null,
+            'tickets' => $activeTickets->map(fn (Ticket $ticket) => [
+                'nomor_tiket' => $ticket->nomor_tiket,
+                'status_tiket' => $ticket->status_tiket,
+                'komponen' => $ticket->komponen,
+                'lokasi_temuan' => $ticket->lokasi_temuan,
+                'judul_keluhan' => $ticket->judul_keluhan,
+            ]),
             'ticket' => $active ? [
                 'id' => $active->id,
                 'nomor_tiket' => $active->nomor_tiket,
@@ -325,7 +342,7 @@ class TicketController extends Controller
     {
         $user = $request->user();
 
-        if ($request->routeIs('tickets.claim') || $request->routeIs('tickets.assign') || $request->routeIs('tickets.reopen')) {
+        if ($request->routeIs('tickets.claim') || $request->routeIs('tickets.assign') || $request->routeIs('tickets.reopen') || $request->routeIs('tickets.takeover')) {
             $this->assertTicketInUserUnit($user, $ticket);
 
             return;
@@ -377,7 +394,7 @@ class TicketController extends Controller
             return false;
         }
 
-        if ($user->role === 'tka') {
+        if (in_array($user->role, ['tka', 'kupt'], true)) {
             return (int) $ticket->teknisi_id === $user->id;
         }
 
@@ -386,6 +403,6 @@ class TicketController extends Controller
 
     private function canClose(User $user, Ticket $ticket): bool
     {
-        return $user->role === 'tka' && (int) $ticket->teknisi_id === (int) $user->id;
+        return in_array($user->role, ['tka', 'kupt'], true) && (int) $ticket->teknisi_id === (int) $user->id;
     }
 }

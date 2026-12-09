@@ -114,6 +114,7 @@
                     <div class="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                         <p class="font-bold">Tiket aktif terdeteksi</p>
                         <p x-text="duplicate.nomor_tiket + ' (' + duplicate.status_tiket + ') - ' + duplicate.judul_keluhan"></p>
+                        <template x-for="ticket in duplicate.summaries || []" :key="ticket.nomor_tiket"><p x-text="ticket.nomor_tiket + ' · ' + (ticket.komponen || '-') + ' · ' + ticket.lokasi_temuan + ' · ' + ticket.judul_keluhan"></p></template>
                         <a class="mt-1 inline-block font-semibold underline" x-bind:href="duplicate.url">Buka tiket tersebut</a>
                         <label class="mt-2 flex items-center gap-2 font-semibold">
                             <input type="checkbox" name="konfirmasi_duplikat" value="1" x-model="confirmDuplicate" class="size-4 rounded border-rose-300">

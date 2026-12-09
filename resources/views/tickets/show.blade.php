@@ -3,6 +3,9 @@
 @section('title', $ticket->nomor_tiket)
 
 @section('content')
+@if ($canTakeover)
+    <form method="POST" action="{{ route('tickets.takeover', $ticket) }}" class="mb-4">@csrf<button class="kai-btn kai-btn-primary">Ambil alih tiket</button></form>
+@endif
 <div class="space-y-4">
     <div class="kai-card p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -164,7 +167,7 @@
         </section>
     @endif
 
-    @if (auth()->user()->role === 'tka' && $ticket->status_tiket === 'on_progress' && (int) $ticket->teknisi_id === auth()->id())
+    @if (auth()->user()->role === 'tka' && in_array($ticket->status_tiket, ['open', 'on_progress'], true) && (int) $ticket->teknisi_id === auth()->id())
         <section class="kai-card p-4">
             <h2 class="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">Oper Shift (Handover)</h2>
             @if ($teknisiList->isEmpty())
@@ -222,5 +225,4 @@
     </section>
 </div>
 @endsection
-
 

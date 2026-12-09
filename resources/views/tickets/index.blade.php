@@ -11,9 +11,9 @@
             </div>
             <h1 class="kai-page-title mt-2">Daftar Tiket Sarpras</h1>
             <p class="kai-page-subtitle">Pantau progres penanganan kerusakan, eskalasi, dan pemenuhan SLA.</p>
-            <p class="mt-2 text-sm text-slate-600">Gunakan tiket untuk melaporkan masalah yang sudah ditemukan. Untuk pemeriksaan berkala, gunakan menu Inspeksi Rutin.</p>
+            <p class="mt-2 text-sm text-slate-600">Gunakan tiket untuk melaporkan kerusakan dalam perjalanan. Untuk pemeriksaan DC, gunakan menu Pemeriksaan Harian.</p>
         </div>
-        @if (auth()->user()->role === 'tka')
+        @if (in_array(auth()->user()->role, ['tka', 'kupt'], true))
         <div>
             <a href="{{ route('tickets.create') }}" class="kai-btn kai-btn-primary shadow-sm">
                 <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>

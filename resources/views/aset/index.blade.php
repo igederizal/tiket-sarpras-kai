@@ -12,7 +12,7 @@
             <h1 class="kai-page-title mt-2">Aset Sarana &amp; Prasarana</h1>
             <p class="kai-page-subtitle">Inventarisasi armada, fasilitas stasiun, jalur, dan pencetakan label QR Code.</p>
         </div>
-        @if (in_array(auth()->user()->role, ['admin', 'management'], true))
+        @if (auth()->user()->role === 'admin')
             <div class="flex flex-wrap gap-2.5">
                 <a href="{{ route('aset.create') }}" class="kai-btn kai-btn-primary shadow-sm">
                     <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -50,8 +50,11 @@
     </form>
 
     {{-- Batch Action Cetak QR Form --}}
+    @if (auth()->user()->role === 'kupt')
     <form method="GET" action="{{ route('aset.cetak-qr') }}" target="_blank">
+    @endif
         <div class="kai-table-wrap">
+            @if (auth()->user()->role === 'kupt')
             <div class="flex items-center justify-between border-b border-kai-line bg-slate-50/80 px-4 py-3">
                 <div class="flex items-center gap-2">
                     <input type="checkbox" x-model="all" x-on:change="ids = all ? {{ $assets->pluck('id') }} : []" class="size-4 rounded border-slate-300 text-kai-orange focus:ring-kai-orange">
@@ -64,10 +67,11 @@
                     </button>
                 </div>
             </div>
+            @endif
             <table class="kai-table">
                 <thead>
                     <tr>
-                        <th class="w-10"></th>
+                        @if (auth()->user()->role === 'kupt')<th class="w-10"></th>@endif
                         <th>Kode Sarpras</th>
                         <th>Nama Aset</th>
                         <th>Kategori</th>
@@ -79,9 +83,11 @@
                 <tbody>
                     @forelse ($assets as $aset)
                         <tr class="hover:bg-slate-50/70">
+                            @if (auth()->user()->role === 'kupt')
                             <td>
                                 <input type="checkbox" name="ids[]" value="{{ $aset->id }}" x-model="ids" class="size-4 rounded border-slate-300 text-kai-orange focus:ring-kai-orange">
                             </td>
+                            @endif
                             <td>
                                 <span class="font-mono text-xs font-bold text-kai-navy">{{ $aset->kode_sarpras }}</span>
                             </td>
@@ -105,17 +111,18 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-4 py-12 text-center text-kai-muted">Belum ada aset terdaftar.</td>
+                            <td colspan="{{ auth()->user()->role === 'kupt' ? 7 : 6 }}" class="px-4 py-12 text-center text-kai-muted">Belum ada aset terdaftar.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-    </form>
+    @if (auth()->user()->role === 'kupt')</form>@endif
 
     <div>{{ $assets->links() }}</div>
 
     {{-- Import Modal --}}
+    @if (auth()->user()->role === 'admin')
     <div x-show="importOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
         <div class="kai-card max-w-md w-full p-6" x-on:click.outside="importOpen = false">
             <h3 class="text-lg font-bold text-kai-navy">Import Data Aset</h3>
@@ -130,5 +137,6 @@
             </form>
         </div>
     </div>
+    @endif
 </div>
 @endsection

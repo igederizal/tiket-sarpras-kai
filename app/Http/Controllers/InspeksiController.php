@@ -6,6 +6,7 @@ use App\Models\AsetSarpras;
 use App\Models\InspeksiRutin;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\DailyNumberService;
 use App\Services\TicketService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -96,14 +97,7 @@ class InspeksiController extends Controller
         }
 
         $result = DB::transaction(function () use ($user, $asset, $data) {
-            $prefix = 'INS-'.now()->format('Ymd').'-';
-            $last = InspeksiRutin::query()
-                ->where('nomor_inspeksi', 'like', $prefix.'%')
-                ->lockForUpdate()
-                ->orderByDesc('nomor_inspeksi')
-                ->value('nomor_inspeksi');
-            $seq = $last ? ((int) substr($last, -4)) + 1 : 1;
-            $nomor = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+            $nomor = app(DailyNumberService::class)->next('INS');
 
             $inspection = InspeksiRutin::query()->create([
                 'nomor_inspeksi' => $nomor,

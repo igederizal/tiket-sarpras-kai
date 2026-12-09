@@ -148,7 +148,7 @@ class AsetController extends Controller
             'kode_sarpras' => $aset->kode_sarpras,
             'nama_aset' => $aset->nama_aset,
             'unit' => $aset->unitInduk?->nama_unit,
-            'qr' => base64_encode(QrCode::format('png')->size(220)->margin(1)->generate(url('/scan/'.$aset->qr_token))),
+            'qr' => base64_encode(QrCode::format('svg')->size(220)->margin(4)->generate(url('/scan/'.$aset->qr_token))),
         ]);
 
         $pdf = Pdf::loadView('aset.pdf.qr-labels', [

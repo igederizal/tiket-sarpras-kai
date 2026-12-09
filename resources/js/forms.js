@@ -162,6 +162,7 @@ Alpine.data('ticketForm', (config) => ({
             const json = await res.json();
             this.selectedAsset = json.aset;
             this.duplicate = json.duplikat ? json.ticket : null;
+            if (this.duplicate) this.duplicate.summaries = json.tickets || [];
         } catch (e) {
             // offline: lewati pemeriksaan server
         }

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\AsetSarpras;
-use App\Models\DailyCheck;
 use App\Models\DailyCheckItem;
 use App\Models\KeretaApi;
 use App\Models\Ticket;
@@ -52,15 +51,15 @@ class DashboardController extends Controller
 
         $dailyCheck = null;
         if (in_array($user->role, ['dc', 'kupt'], true)) {
-            $checks = DailyCheck::query()->whereDate('tanggal', today())
+            $items = DailyCheckItem::query()
+                ->whereHas('dailyCheck', fn ($q) => $q->whereDate('tanggal', today()))
                 ->when($user->role === 'dc', fn ($q) => $q->where('user_id', $user->id))
                 ->when($user->role === 'kupt', fn ($q) => $q->where('unit_kerja_id', $user->unit_kerja_id))
-                ->with('items')
                 ->get();
             $dailyCheck = [
-                'rangkaian' => $checks->count(),
-                'baik' => $checks->flatMap->items->where('hasil', 'baik')->count(),
-                'temuan' => $checks->flatMap->items->where('hasil', 'temuan')->count(),
+                'rangkaian' => $items->pluck('daily_check_id')->unique()->count(),
+                'baik' => $items->where('hasil', 'baik')->count(),
+                'temuan' => $items->where('hasil', 'temuan')->count(),
             ];
         }
 
@@ -69,7 +68,8 @@ class DashboardController extends Controller
         if ($user->role === 'dc') {
             $items = DailyCheckItem::query()
                 ->where('hasil', 'temuan')
-                ->whereHas('dailyCheck', fn ($q) => $q->where('user_id', $user->id)->whereDate('tanggal', today()))
+                ->where('user_id', $user->id)
+                ->whereHas('dailyCheck', fn ($q) => $q->whereDate('tanggal', today()))
                 ->get();
             $dailyFindingCount = $items->count();
             $dailyTicketCount = $items->whereNotNull('ticket_id')->count();

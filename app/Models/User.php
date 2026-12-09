@@ -16,6 +16,7 @@ use Illuminate\Notifications\Notifiable;
     'nama_lengkap',
     'email',
     'no_hp',
+    'telegram_chat_id',
     'password',
     'role',
     'spesialisasi_tka',

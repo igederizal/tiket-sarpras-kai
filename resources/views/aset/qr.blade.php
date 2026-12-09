@@ -49,7 +49,7 @@
             @endif
         </section>
 
-        @if ($activeTicket)
+        @if ($activeTicket && auth()->check() && in_array(auth()->user()->role, ['tka', 'kupt'], true))
             <section class="rounded-xl border border-rose-200 bg-rose-50 p-4">
                 <p class="text-sm font-bold text-rose-700">Perhatian: tiket aktif</p>
                 <p class="mt-1 text-sm text-rose-700">{{ $activeTicket->nomor_tiket }} Ã‚Â· {{ ucfirst(str_replace('_', ' ', $activeTicket->status_tiket)) }} Ã‚Â· {{ $activeTicket->judul_keluhan }}</p>
@@ -58,13 +58,15 @@
 
         @auth
             <section class="grid gap-2 sm:grid-cols-2">
-                @if (auth()->user()->role === 'tka')
+                @if (in_array(auth()->user()->role, ['tka', 'kupt'], true))
                     <a href="{{ route('tickets.create', ['aset' => $asset->kode_sarpras]) }}" class="rounded-xl bg-orange-500 px-4 py-3 text-center text-sm font-bold text-white">+ Laporkan Kerusakan</a>
                 @endif
-                @if (auth()->user()->role === 'tka')
-                    <a href="{{ route('inspeksi.create', ['aset' => $asset->kode_sarpras]) }}" class="rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-sm font-semibold">Mulai Inspeksi Rutin</a>
+                @if (in_array(auth()->user()->role, ['dc', 'kupt', 'tka'], true))
+                    <a href="{{ route('daily-checks.index') }}" class="rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-sm font-semibold">{{ auth()->user()->role === 'tka' ? 'Lihat Pemeriksaan Harian' : 'Pemeriksaan Harian' }}</a>
                 @endif
+                @if (in_array(auth()->user()->role, ['admin', 'kupt', 'tka', 'dc'], true))
                 <a href="{{ route('aset.show', $asset) }}" class="rounded-xl border border-slate-300 bg-white px-4 py-3 text-center text-sm font-semibold">Detail & Riwayat</a>
+                @endif
             </section>
         @else
             <section class="kai-card p-5 text-center">

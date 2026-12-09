@@ -6,6 +6,7 @@ use App\Mail\TicketNotification;
 use App\Models\EmailNotification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -21,7 +22,7 @@ class SendTicketNotification implements ShouldQueue
 
     public function handle(): void
     {
-        $record = EmailNotification::query()->with('ticket')->find($this->notificationId);
+        $record = EmailNotification::query()->with(['ticket', 'user'])->find($this->notificationId);
 
         if (! $record || ! $record->ticket) {
             return;
@@ -43,6 +44,8 @@ class SendTicketNotification implements ShouldQueue
 
             throw $e;
         }
+
+        $this->sendTelegram($record);
     }
 
     public function failed(Throwable $exception): void
@@ -50,5 +53,27 @@ class SendTicketNotification implements ShouldQueue
         EmailNotification::query()
             ->whereKey($this->notificationId)
             ->update(['status' => 'failed', 'error_message' => $exception->getMessage()]);
+    }
+
+    private function sendTelegram(EmailNotification $record): void
+    {
+        $token = config('services.telegram.bot_token');
+        $chatId = $record->user?->telegram_chat_id ?: config('services.telegram.chat_id');
+
+        if (! $token || ! $chatId) {
+            return;
+        }
+
+        try {
+            Http::timeout(10)
+                ->post("https://api.telegram.org/bot{$token}/sendMessage", [
+                    'chat_id' => $chatId,
+                    'text' => $record->subject."\n\n".$record->body,
+                    'disable_web_page_preview' => true,
+                ])
+                ->throw();
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 }

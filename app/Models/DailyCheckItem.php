@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['daily_check_id', 'aset_sarpras_id', 'hasil', 'deskripsi_temuan', 'dampak_operasi', 'foto_awal', 'ticket_id'])]
+#[Fillable(['daily_check_id', 'aset_sarpras_id', 'user_id', 'unit_kerja_id', 'hasil', 'deskripsi_temuan', 'dampak_operasi', 'foto_awal', 'ticket_id'])]
 class DailyCheckItem extends Model
 {
     public function dailyCheck(): BelongsTo
@@ -22,5 +22,10 @@ class DailyCheckItem extends Model
     public function ticket(): BelongsTo
     {
         return $this->belongsTo(Ticket::class);
+    }
+
+    public function petugas(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
     }
 }

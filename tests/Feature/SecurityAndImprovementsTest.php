@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Exceptions\TicketActionException;
+use App\Jobs\SendTicketNotification;
 use App\Models\AsetSarpras;
+use App\Models\EmailNotification;
 use App\Models\InspeksiRutin;
 use App\Models\KategoriSarpras;
 use App\Models\Ticket;
@@ -12,6 +14,7 @@ use App\Models\User;
 use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -136,7 +139,124 @@ class SecurityAndImprovementsTest extends TestCase
         ]);
     }
 
-    public function test_admin_cannot_access_inspections_but_can_print_qr(): void
+    public function test_handover_is_allowed_while_ticket_is_still_open(): void
+    {
+        $unit = $this->unit();
+        $tkaA = $this->user('20001', 'tka', $unit);
+        $tkaB = $this->user('20002', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $service = app(TicketService::class);
+        $ticket = $service->create($tkaA, $asset, [
+            'judul_keluhan' => 'Lampu redup',
+            'deskripsi_temuan' => 'Tegangan turun',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'low',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $this->assertSame('open', $ticket->status_tiket);
+
+        $service->handover($tkaA, $ticket, $tkaB->id, 'Belum sempat dikerjakan');
+
+        $this->assertSame('open', $ticket->refresh()->status_tiket);
+        $this->assertDatabaseHas('ticket_handovers', [
+            'ticket_id' => $ticket->id,
+            'ke_teknisi_id' => $tkaB->id,
+            'status_handover' => 'menunggu_terima',
+        ]);
+    }
+
+    public function test_handover_to_self_is_rejected(): void
+    {
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $service = app(TicketService::class);
+        $ticket = $service->create($tka, $asset, [
+            'judul_keluhan' => 'Lampu redup',
+            'deskripsi_temuan' => 'Tegangan turun',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'low',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $this->expectException(TicketActionException::class);
+
+        $service->handover($tka, $ticket, $tka->id, 'Mau ambil sendiri');
+    }
+
+    public function test_notification_job_sends_to_telegram_when_chat_id_is_set(): void
+    {
+        Http::fake();
+        config(['services.telegram.bot_token' => 'test-bot-token', 'services.telegram.chat_id' => null]);
+
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $tka->forceFill(['telegram_chat_id' => '998877'])->save();
+        $asset = $this->asset($unit);
+
+        $service = app(TicketService::class);
+        $ticket = $service->create($tka, $asset, [
+            'judul_keluhan' => 'Lampu redup',
+            'deskripsi_temuan' => 'Tegangan turun',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'low',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $record = EmailNotification::query()->create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $tka->id,
+            'to_email' => $tka->email,
+            'tipe' => 'assigned',
+            'subject' => '[ASSIGNED] Tiket ditugaskan',
+            'body' => 'Silakan kerjakan.',
+            'status' => 'pending',
+        ]);
+
+        (new SendTicketNotification($record->id))->handle();
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/sendMessage')
+            && $request['chat_id'] === '998877'
+            && str_contains($request['text'], 'Tiket ditugaskan'));
+    }
+
+    public function test_notification_job_skips_telegram_without_bot_token(): void
+    {
+        Http::fake();
+        config(['services.telegram.bot_token' => null, 'services.telegram.chat_id' => null]);
+
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+
+        $service = app(TicketService::class);
+        $ticket = $service->create($tka, $asset, [
+            'judul_keluhan' => 'Lampu redup',
+            'deskripsi_temuan' => 'Tegangan turun',
+            'lokasi_temuan' => 'Depo',
+            'urgensi' => 'low',
+            'dampak_operasi' => 'normal',
+        ]);
+
+        $record = EmailNotification::query()->create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $tka->id,
+            'to_email' => $tka->email,
+            'tipe' => 'assigned',
+            'subject' => '[ASSIGNED] Tiket ditugaskan',
+            'body' => 'Silakan kerjakan.',
+            'status' => 'pending',
+        ]);
+
+        (new SendTicketNotification($record->id))->handle();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_only_kupt_can_print_qr_in_own_unit(): void
     {
         $unitA = $this->unit('DEPO-A');
         $unitB = $this->unit('DEPO-B');
@@ -165,7 +285,12 @@ class SecurityAndImprovementsTest extends TestCase
         ]);
 
         $this->actingAs($adminA)->get("/inspeksi/{$inspeksiA->id}")->assertForbidden();
-        $this->actingAs($adminA)->get('/aset/cetak-qr?ids[]='.$assetB->id)->assertOk();
+        $this->actingAs($adminA)->get('/aset')->assertOk()->assertDontSee('Cetak QR Terpilih');
+        $this->get('/aset/cetak-qr?ids[]='.$assetB->id)->assertForbidden();
+        $kupt = $this->user('40001', 'kupt', $unitA);
+        $this->actingAs($kupt)->get('/aset')->assertOk()->assertSee('Cetak QR Terpilih')->assertDontSee('Import Excel');
+        $this->get('/aset/cetak-qr?ids[]='.$assetB->id)->assertForbidden();
+        $this->get('/aset/cetak-qr?ids[]='.$assetA->id)->assertOk();
     }
 
     public function test_unit_roles_cannot_access_other_unit_data(): void

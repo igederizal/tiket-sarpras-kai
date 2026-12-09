@@ -132,14 +132,14 @@ class OperationalFeaturesTest extends TestCase
         $this->assertStringContainsString('template-import-aset', $response->headers->get('Content-Disposition'));
     }
 
-    public function test_admin_prints_bulk_qr_labels_pdf(): void
+    public function test_kupt_prints_bulk_qr_labels_pdf(): void
     {
         $unit = $this->unit();
-        $admin = $this->user('10001', 'admin', $unit);
+        $kupt = $this->user('10001', 'kupt', $unit);
         $assetA = $this->asset($unit, 'CC206-13-01');
         $assetB = $this->asset($unit, 'CC206-13-02');
 
-        $response = $this->actingAs($admin)->get('/aset/cetak-qr?ids[]='.$assetA->id.'&ids[]='.$assetB->id);
+        $response = $this->actingAs($kupt)->get('/aset/cetak-qr?ids[]='.$assetA->id.'&ids[]='.$assetB->id);
 
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', $response->headers->get('Content-Type'));
@@ -149,12 +149,12 @@ class OperationalFeaturesTest extends TestCase
     public function test_cetak_qr_requires_selection(): void
     {
         $unit = $this->unit();
-        $admin = $this->user('10001', 'admin', $unit);
+        $kupt = $this->user('10001', 'kupt', $unit);
 
-        $this->actingAs($admin)->get('/aset/cetak-qr')->assertSessionHasErrors('ids');
+        $this->actingAs($kupt)->get('/aset/cetak-qr')->assertSessionHasErrors('ids');
     }
 
-    public function test_asset_import_and_bulk_qr_are_admin_only(): void
+    public function test_asset_import_and_bulk_qr_are_restricted_by_role(): void
     {
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
@@ -333,6 +333,7 @@ class OperationalFeaturesTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Bearing aus',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Bearing berbunyi.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'high',

@@ -20,6 +20,19 @@ class TicketFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_ticket_requires_damage_photo(): void
+    {
+        Storage::fake('public');
+        $unit = $this->unit();
+        $tka = $this->user('20001', 'tka', $unit);
+        $asset = $this->asset($unit);
+        $payload = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Kursi rusak', 'deskripsi_temuan' => 'Sandaran rusak', 'lokasi_temuan' => 'A1', 'komponen' => 'Kursi', 'dampak_operasi' => 'normal'];
+        $this->actingAs($tka)->post('/tiket', $payload)->assertSessionHasErrors('foto_awal');
+        $this->assertDatabaseCount('tickets', 0);
+        $this->post('/tiket', [...$payload, 'foto_awal' => UploadedFile::fake()->image('awal.jpg')])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('tickets', 1);
+    }
+
     private function unit(string $kode = 'DEPO-LOK'): UnitKerja
     {
         return UnitKerja::query()->create([
@@ -82,7 +95,7 @@ class TicketFlowTest extends TestCase
             $this->actingAs($tka)->post('/tiket', [
                 'aset_id' => $asset->kode_sarpras, 'judul_keluhan' => $impact,
                 'deskripsi_temuan' => 'Temuan', 'lokasi_temuan' => 'Depo', 'komponen' => 'Pengereman',
-                'dampak_operasi' => $impact, 'urgensi' => 'forged', 'konfirmasi_duplikat' => true,
+                'dampak_operasi' => $impact, 'urgensi' => 'forged', 'konfirmasi_duplikat' => true, 'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             ])->assertSessionHasNoErrors();
             $ticket = Ticket::query()->where('judul_keluhan', $impact)->firstOrFail();
             $this->assertSame($urgency, $ticket->urgensi);
@@ -100,6 +113,7 @@ class TicketFlowTest extends TestCase
         $asset = $this->asset($unit);
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Uji transisi',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Temuan', 'lokasi_temuan' => 'Depo', 'komponen' => 'Pengereman',
             'dampak_operasi' => 'normal',
         ])->assertSessionHasNoErrors();
@@ -128,6 +142,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Rem bermasalah',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Perlu diperiksa.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'medium',
@@ -175,7 +190,7 @@ class TicketFlowTest extends TestCase
         $tka = $this->user('20001', 'tka', $unit);
         $management = $this->user('30001', 'management', $unit);
         $asset = $this->asset($unit);
-        $this->actingAs($tka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Periksa rem', 'deskripsi_temuan' => 'Perlu pemeriksaan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'komponen' => 'Pengereman', 'dampak_operasi' => 'normal']);
+        $this->actingAs($tka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Periksa rem', 'deskripsi_temuan' => 'Perlu pemeriksaan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'komponen' => 'Pengereman', 'dampak_operasi' => 'normal', 'foto_awal' => UploadedFile::fake()->image('awal.jpg')]);
         $ticket = Ticket::query()->firstOrFail();
 
         $this->get("/tiket/{$ticket->id}")->assertOk()->assertSee('Langkah berikutnya')->assertSee('value="on_progress"', false)->assertSee('value="closed"', false)->assertDontSee('value="pending"', false);
@@ -215,6 +230,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Rem blong',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Tekanan rem turun drastis.',
             'lokasi_temuan' => 'Jalur 3',
             'urgensi' => 'critical',
@@ -258,6 +274,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Karpet terlepas',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Karpet lantai bergeser.',
             'lokasi_temuan' => 'Depo',
             'komponen' => 'Lainnya',
@@ -278,6 +295,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $acAsset->kode_sarpras,
             'judul_keluhan' => 'AC tidak dingin',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Suhu kabin naik.',
             'lokasi_temuan' => 'Depo',
             'komponen' => 'AC',
@@ -286,6 +304,7 @@ class TicketFlowTest extends TestCase
         $this->post('/tiket', [
             'aset_id' => $seatAsset->kode_sarpras,
             'judul_keluhan' => 'Kursi rusak',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Sandaran kursi patah.',
             'lokasi_temuan' => 'Depo',
             'komponen' => 'Kursi',
@@ -329,6 +348,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Temuan pertama',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Deteksi awal.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'medium',
@@ -350,7 +370,7 @@ class TicketFlowTest extends TestCase
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
-        $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Temuan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'komponen' => 'Pengereman', 'dampak_operasi' => 'normal'];
+        $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Temuan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'komponen' => 'Pengereman', 'dampak_operasi' => 'normal', 'foto_awal' => UploadedFile::fake()->image('awal.jpg')];
 
         $this->actingAs($tka)->post('/tiket', $data)->assertRedirect();
         $this->post('/tiket', $data)->assertSessionHasErrors('konfirmasi_duplikat');
@@ -366,10 +386,10 @@ class TicketFlowTest extends TestCase
         $asset = $this->asset($unit);
         $data = ['aset_id' => $asset->kode_sarpras, 'shift' => 'pagi', 'hasil' => ['baik']];
 
-        $this->actingAs($tka)->post('/inspeksi', $data)->assertSessionHasErrors('hasil');
+        $this->actingAs($tka)->post('/inspeksi', $data)->assertStatus(405);
         $data['hasil'] = array_fill(0, count(InspeksiController::CHECKLIST), 'baik');
         $data['hasil'][0] = 'tidak_laik';
-        $this->post('/inspeksi', $data)->assertSessionHasErrors('keterangan.0');
+        $this->post('/inspeksi', $data)->assertStatus(405);
         $this->assertDatabaseCount('inspeksi_rutin', 0);
     }
 
@@ -378,8 +398,8 @@ class TicketFlowTest extends TestCase
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
-        $this->actingAs($tka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'komponen' => 'Pengereman', 'dampak_operasi' => 'tidak_laik_operasi']);
-        $this->post('/inspeksi', ['aset_id' => $asset->kode_sarpras, 'shift' => 'pagi', 'hasil' => array_fill(0, count(InspeksiController::CHECKLIST), 'baik')])->assertSessionHasNoErrors();
+        $this->actingAs($tka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'komponen' => 'Pengereman', 'dampak_operasi' => 'tidak_laik_operasi', 'foto_awal' => UploadedFile::fake()->image('awal.jpg')])->assertSessionHasNoErrors();
+        $this->post('/inspeksi', ['aset_id' => $asset->kode_sarpras, 'shift' => 'pagi', 'hasil' => array_fill(0, count(InspeksiController::CHECKLIST), 'baik')])->assertStatus(405);
         $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
     }
 
@@ -390,7 +410,7 @@ class TicketFlowTest extends TestCase
         $kupt = $this->user('40001', 'kupt', $unit);
         $otherTka = $this->user('20002', 'tka', $other);
         $asset = $this->asset($other);
-        $this->actingAs($otherTka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Rahasia unit lain', 'deskripsi_temuan' => 'Temuan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'komponen' => 'Lampu', 'dampak_operasi' => 'normal']);
+        $this->actingAs($otherTka)->post('/tiket', ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Rahasia unit lain', 'deskripsi_temuan' => 'Temuan.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'medium', 'komponen' => 'Lampu', 'dampak_operasi' => 'normal', 'foto_awal' => UploadedFile::fake()->image('awal.jpg')])->assertSessionHasNoErrors();
 
         $this->actingAs($kupt)->get('/tiket')->assertOk()->assertDontSee('Rahasia unit lain');
     }
@@ -400,7 +420,7 @@ class TicketFlowTest extends TestCase
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
         $asset = $this->asset($unit);
-        $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'komponen' => 'Pengereman', 'dampak_operasi' => 'tidak_laik_operasi'];
+        $data = ['aset_id' => $asset->kode_sarpras, 'judul_keluhan' => 'Perlu perbaikan', 'deskripsi_temuan' => 'Periksa aset.', 'lokasi_temuan' => 'Depo', 'urgensi' => 'high', 'komponen' => 'Pengereman', 'dampak_operasi' => 'tidak_laik_operasi', 'foto_awal' => UploadedFile::fake()->image('awal.jpg')];
         $this->actingAs($tka)->post('/tiket', $data);
         $first = Ticket::query()->firstOrFail();
         $this->post('/tiket', [...$data, 'konfirmasi_duplikat' => '1']);
@@ -420,6 +440,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Oli bocor',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Kebocoran minor.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'medium',
@@ -458,6 +479,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tkaA)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Kerusakan kompresor',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Kompresor berisik.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'high',
@@ -485,7 +507,7 @@ class TicketFlowTest extends TestCase
         $this->assertDatabaseHas('ticket_handovers', ['ticket_id' => $ticket->id, 'status_handover' => 'diterima']);
     }
 
-    public function test_inspeksi_rutin_creates_ticket_on_cacat(): void
+    public function test_legacy_inspection_cannot_create_ticket_on_defect(): void
     {
         $unit = $this->unit();
         $tka = $this->user('20001', 'tka', $unit);
@@ -504,16 +526,11 @@ class TicketFlowTest extends TestCase
             'lokasi' => 'Depo Lokomotif',
             'hasil' => $hasil,
             'keterangan' => [1 => 'Roda retak'],
-        ])->assertRedirect();
+        ])->assertStatus(405);
 
-        $this->assertDatabaseCount('inspeksi_rutin', 1);
-        $this->assertDatabaseCount('inspeksi_detail', count($checklist));
-
-        $ticket = Ticket::query()->where('sumber_tiket', 'inspeksi_rutin')->firstOrFail();
-        $this->assertSame('critical', $ticket->urgensi);
-        $this->assertSame('tidak_laik_operasi', $ticket->dampak_operasi);
-        $this->assertSame('butuh_perbaikan', $asset->refresh()->status_kondisi);
-        $this->assertDatabaseHas('inspeksi_detail', ['ticket_id' => $ticket->id, 'hasil' => 'tidak_laik']);
+        $this->assertDatabaseCount('inspeksi_rutin', 0);
+        $this->assertDatabaseCount('inspeksi_detail', 0);
+        $this->assertDatabaseCount('tickets', 0);
     }
 
     public function test_manajemen_cannot_write_and_tka_cannot_see_other_unit_ticket(): void
@@ -527,6 +544,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tkaA)->post('/tiket', [
             'aset_id' => $assetA->kode_sarpras,
             'judul_keluhan' => 'Temuan unit A',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Deskripsi.',
             'lokasi_temuan' => 'Depo A',
             'urgensi' => 'medium',
@@ -542,6 +560,7 @@ class TicketFlowTest extends TestCase
         $this->actingAs($tkaB)->post('/tiket', [
             'aset_id' => $assetA->kode_sarpras,
             'judul_keluhan' => 'Silang unit',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Coba akses.',
             'lokasi_temuan' => 'Depo A',
             'urgensi' => 'low',

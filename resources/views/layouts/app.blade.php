@@ -117,19 +117,11 @@
                         ];
                     }
 
-                    if (in_array($role, ['dc', 'kupt'], true)) {
+                    if (in_array($role, ['dc', 'kupt', 'tka'], true)) {
                         $links[] = [
                             'route'  => 'daily-checks.index',
-                            'label'  => 'Daily Check',
+                            'label'  => 'Pemeriksaan Harian',
                             'active' => request()->routeIs('daily-checks.index', 'daily-checks.show'),
-                            'icon'   => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-                        ];
-                    }
-                    if (in_array($role, ['tka', 'kupt'], true)) {
-                        $links[] = [
-                            'route'  => 'inspeksi.index',
-                            'label'  => 'Inspeksi Rutin',
-                            'active' => request()->routeIs('inspeksi.*'),
                             'icon'   => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
                         ];
                     }
@@ -263,10 +255,7 @@
                 if (in_array($role, ['dc', 'kupt', 'tka'], true)) {
                     $mobile[] = ['route' => 'scan.index', 'label' => 'Scan QR', 'active' => request()->routeIs('scan.*'), 'icon' => '<path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><rect x="8" y="8" width="8" height="8" rx="1"/>'];
                 }
-                if (in_array($role, ['tka', 'kupt'], true)) {
-                    $mobile[] = ['route' => 'inspeksi.index', 'label' => 'Inspeksi', 'active' => request()->routeIs('inspeksi.*'), 'icon' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'];
-                }
-                if (in_array($role, ['dc', 'kupt'], true)) {
+                if (in_array($role, ['dc', 'kupt', 'tka'], true)) {
                     $mobile[] = ['route' => 'daily-checks.index', 'label' => 'Daily Check', 'active' => request()->routeIs('daily-checks.index', 'daily-checks.show'), 'icon' => '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'];
                 }
             @endphp

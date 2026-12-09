@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\TicketActionException;
 use App\Models\AsetSarpras;
 use App\Models\KategoriSarpras;
 use App\Models\Ticket;
 use App\Models\UnitKerja;
 use App\Models\User;
+use App\Services\DailyNumberService;
+use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -78,6 +84,22 @@ class TicketAssignmentTest extends TestCase
             'catatan_aktivitas' => 'Tiket diambil sendiri oleh Petugas 20001.',
         ]);
         $this->assertDatabaseHas('email_notifications', ['ticket_id' => $ticket->id, 'user_id' => $technician->id, 'tipe' => 'assigned']);
+    }
+
+    public function test_kupt_takes_over_before_closing(): void
+    {
+        Storage::fake('public');
+        $unit = $this->unit();
+        $owner = $this->user('20001', 'tka', $unit);
+        $kupt = $this->user('40001', 'kupt', $unit);
+        $ticket = $this->openTicket($unit, $owner);
+        $closing = ['status_tiket' => 'closed', 'catatan' => 'Diperbaiki', 'foto_akhir' => UploadedFile::fake()->image('akhir.jpg')];
+        $this->actingAs($kupt)->patch(route('tickets.status', $ticket), $closing)->assertForbidden();
+        $this->post(route('tickets.takeover', $ticket))->assertSessionHasNoErrors();
+        $this->assertSame($kupt->id, $ticket->refresh()->teknisi_id);
+        $closing['foto_akhir'] = UploadedFile::fake()->image('akhir.jpg');
+        $this->patch(route('tickets.status', $ticket), $closing)->assertSessionHasNoErrors();
+        $this->assertSame('closed', $ticket->refresh()->status_tiket);
     }
 
     public function test_claiming_taken_ticket_fails(): void
@@ -154,6 +176,7 @@ class TicketAssignmentTest extends TestCase
         $ticket->refresh();
         $this->assertSame('on_progress', $ticket->status_tiket);
         $this->assertNull($ticket->waktu_closed);
+        $this->assertSame('dalam_perbaikan', $ticket->aset->refresh()->status_kondisi);
         $this->assertDatabaseHas('ticket_logs', [
             'ticket_id' => $ticket->id,
             'status_sebelum' => 'closed',
@@ -163,6 +186,21 @@ class TicketAssignmentTest extends TestCase
 
         $this->actingAs($this->user('30001', 'management', $unit))->post(route('tickets.reopen', $ticket), ['alasan_pembukaan' => 'Coba'])
             ->assertForbidden();
+    }
+
+    public function test_reopening_ticket_preserves_asset_marked_afkir(): void
+    {
+        $unit = $this->unit();
+        $kupt = $this->user('40001', 'kupt', $unit);
+        $ticket = $this->openTicket($unit);
+        $ticket->update(['status_tiket' => 'closed', 'waktu_closed' => now()]);
+        $ticket->aset->update(['status_kondisi' => 'afkir']);
+
+        $this->actingAs($kupt)->post(route('tickets.reopen', $ticket), ['alasan_pembukaan' => 'Masih ada pekerjaan'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->assertSame('on_progress', $ticket->refresh()->status_tiket);
+        $this->assertSame('afkir', $ticket->aset->refresh()->status_kondisi);
     }
 
     public function test_actions_are_only_visible_to_eligible_roles(): void
@@ -180,6 +218,106 @@ class TicketAssignmentTest extends TestCase
         $this->actingAs($kupt)->get(route('tickets.show', $ticket))
             ->assertOk()
             ->assertSee(route('tickets.assign', $ticket), false)
-            ->assertDontSee(route('tickets.claim', $ticket), false);
+            ->assertDontSee('action="'.route('tickets.claim', $ticket).'"', false)
+            ->assertSee(route('tickets.takeover', $ticket), false);
+    }
+
+    public function test_reassigning_a_ticket_cancels_pending_handover(): void
+    {
+        $unit = $this->unit();
+        $kupt = $this->user('40001', 'kupt', $unit);
+        $owner = $this->user('20001', 'tka', $unit);
+        $target = $this->user('20002', 'tka', $unit);
+        $replacement = $this->user('20003', 'tka', $unit);
+        $ticket = $this->openTicket($unit, $owner);
+        $handover = $ticket->handovers()->create([
+            'dari_teknisi_id' => $owner->id, 'ke_teknisi_id' => $target->id,
+            'progres_terakhir' => 'Pemeriksaan', 'status_handover' => 'menunggu_terima', 'waktu_handover' => now(),
+        ]);
+
+        $this->actingAs($kupt)->post(route('tickets.assign', $ticket), ['teknisi_id' => $replacement->id])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('dibatalkan', $handover->refresh()->status_handover);
+        $this->assertSame($replacement->id, $ticket->refresh()->teknisi_id);
+        $this->actingAs($target)->post(route('tickets.handover.accept', $ticket))->assertForbidden();
+    }
+
+    public function test_stale_handover_cannot_change_ticket_owner(): void
+    {
+        $unit = $this->unit();
+        $owner = $this->user('20001', 'tka', $unit);
+        $target = $this->user('20002', 'tka', $unit);
+        $replacement = $this->user('20003', 'tka', $unit);
+        $ticket = $this->openTicket($unit, $owner);
+        $handover = $ticket->handovers()->create([
+            'dari_teknisi_id' => $owner->id, 'ke_teknisi_id' => $target->id,
+            'progres_terakhir' => 'Pemeriksaan', 'status_handover' => 'menunggu_terima', 'waktu_handover' => now(),
+        ]);
+        $ticket->update(['teknisi_id' => $replacement->id]);
+
+        $this->actingAs($target)->post(route('tickets.handover.accept', $ticket))->assertSessionHasErrors('tiket');
+
+        $this->assertSame($replacement->id, $ticket->refresh()->teknisi_id);
+        $this->assertSame('menunggu_terima', $handover->refresh()->status_handover);
+    }
+
+    public function test_closed_ticket_cancels_pending_handover(): void
+    {
+        Storage::fake('public');
+        $unit = $this->unit();
+        $owner = $this->user('20001', 'tka', $unit);
+        $target = $this->user('20002', 'tka', $unit);
+        $ticket = $this->openTicket($unit, $owner);
+        $handover = $ticket->handovers()->create([
+            'dari_teknisi_id' => $owner->id, 'ke_teknisi_id' => $target->id,
+            'progres_terakhir' => 'Pemeriksaan', 'status_handover' => 'menunggu_terima', 'waktu_handover' => now(),
+        ]);
+
+        $this->actingAs($owner)->patch(route('tickets.status', $ticket), [
+            'status_tiket' => 'closed', 'catatan' => 'Selesai',
+            'foto_akhir' => UploadedFile::fake()->image('akhir.jpg'),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('dibatalkan', $handover->refresh()->status_handover);
+        $this->assertSame('closed', $ticket->refresh()->status_tiket);
+        $this->actingAs($target)->post(route('tickets.handover.accept', $ticket))->assertForbidden();
+    }
+
+    public function test_stale_status_update_cannot_overwrite_newer_ticket_status_or_owner(): void
+    {
+        $unit = $this->unit();
+        $owner = $this->user('20001', 'tka', $unit);
+        $replacement = $this->user('20002', 'tka', $unit);
+        $ticket = $this->openTicket($unit, $owner);
+        $stale = Ticket::query()->findOrFail($ticket->id);
+        $ticket->update(['status_tiket' => 'pending', 'teknisi_id' => $replacement->id, 'keterangan_pending' => 'Menunggu suku cadang']);
+
+        try {
+            app(TicketService::class)->transition($owner, $stale, 'on_progress');
+            $this->fail('Perubahan dengan data tiket lama seharusnya ditolak.');
+        } catch (TicketActionException $exception) {
+            $this->assertStringContainsString('Tiket sudah berubah', $exception->getMessage());
+        }
+
+        $this->assertSame('pending', $ticket->refresh()->status_tiket);
+        $this->assertSame($replacement->id, $ticket->teknisi_id);
+        $this->assertSame('Menunggu suku cadang', $ticket->keterangan_pending);
+        $this->assertDatabaseMissing('ticket_logs', ['ticket_id' => $ticket->id]);
+    }
+
+    public function test_daily_numbers_continue_existing_numbers_and_reset_per_day_and_type(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-29 10:00:00'));
+        $unit = $this->unit();
+        $ticket = $this->openTicket($unit);
+        $ticket->update(['nomor_tiket' => 'TKT-20261129-10000']);
+        $numbers = app(DailyNumberService::class);
+
+        $this->assertSame('TKT-20261129-10001', $numbers->next('TKT'));
+        $this->assertSame('TKT-20261129-10002', $numbers->next('TKT'));
+        $this->assertSame('INS-20261129-0001', $numbers->next('INS'));
+        $this->travelTo(Carbon::parse('2026-11-30 10:00:00'));
+        $this->assertSame('TKT-20261130-0001', $numbers->next('TKT'));
     }
 }

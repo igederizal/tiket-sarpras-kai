@@ -65,13 +65,13 @@ class TicketService
 
         $allowed = match ($actor->role) {
             'tka' => (int) $ticket->teknisi_id === (int) $actor->id ? ['on_progress', 'pending'] : [],
-            'kupt' => [],
+            'kupt' => (int) $ticket->teknisi_id === (int) $actor->id ? ['on_progress', 'pending'] : [],
             default => [],
         };
 
         $available = array_values(array_intersect(self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [], $allowed));
 
-        if ($ticket->status_tiket !== 'closed' && $actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id) {
+        if ($ticket->status_tiket !== 'closed' && in_array($actor->role, ['tka', 'kupt'], true) && (int) $ticket->teknisi_id === (int) $actor->id) {
             $available[] = 'closed';
         }
 
@@ -84,7 +84,7 @@ class TicketService
             $fotoAwal = $this->storePhoto($photo, $data['foto_awal_path'] ?? null, 'tickets/awal');
 
             $status = 'open';
-            $teknisiId = $reporter->role === 'tka' ? $reporter->id : null;
+            $teknisiId = in_array($reporter->role, ['tka', 'kupt'], true) ? $reporter->id : null;
             $penalizedStatus = $asset && $data['dampak_operasi'] === 'tidak_laik_operasi';
             $priority = self::IMPACT_PRIORITY[$data['dampak_operasi']];
 
@@ -156,6 +156,24 @@ class TicketService
         });
     }
 
+    public function takeover(User $actor, Ticket $ticket): Ticket
+    {
+        abort_unless($actor->role === 'kupt' && $actor->is_active, 403);
+        $this->assertSameUnit($actor, $ticket);
+
+        return DB::transaction(function () use ($actor, $ticket): Ticket {
+            $current = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            if ($current->status_tiket === 'closed') {
+                throw new TicketActionException('Tiket sudah selesai.');
+            }
+            $current->update(['teknisi_id' => $actor->id, 'waktu_assigned' => now()]);
+            $this->cancelPendingHandovers($current);
+            $this->log($current, $actor, $current->status_tiket, $current->status_tiket, "Tiket diambil alih oleh {$actor->nama_lengkap}.");
+
+            return $current;
+        });
+    }
+
     public function assign(User $actor, Ticket $ticket, User $technician): Ticket
     {
         abort_unless($actor->role === 'kupt' && $actor->is_active, 403);
@@ -178,6 +196,7 @@ class TicketService
                 throw new TicketActionException('Tiket sudah diambil atau ditugaskan.');
             }
 
+            $this->cancelPendingHandovers($ticket);
             $ticket->refresh()->loadMissing(['aset.unitInduk', 'pelapor', 'teknisi']);
             $actorNote = $ticket->wasRecentlyCreated ? '' : '';
             $this->log($ticket, $actor, 'open', 'open', "Tiket ditugaskan oleh {$actor->nama_lengkap} kepada {$technician->nama_lengkap}.");
@@ -208,6 +227,10 @@ class TicketService
             }
 
             $ticket->refresh()->loadMissing(['aset.unitInduk', 'pelapor', 'teknisi']);
+            if ($ticket->aset && in_array($ticket->aset->status_kondisi, ['bagus', 'cacat_minor'], true)) {
+                $ticket->aset->forceFill(['status_kondisi' => 'dalam_perbaikan'])->save();
+            }
+
             $this->log($ticket, $actor, 'closed', 'on_progress', "Dibuka kembali oleh {$actor->nama_lengkap}. Alasan: ".trim($reason));
 
             return $ticket;
@@ -225,7 +248,7 @@ class TicketService
         }
 
         $allowedNext = self::ALLOWED_TRANSITIONS[$ticket->status_tiket] ?? [];
-        if ($to === 'closed' && $actor->role === 'tka' && (int) $ticket->teknisi_id === (int) $actor->id) {
+        if ($to === 'closed' && in_array($actor->role, ['tka', 'kupt'], true) && (int) $ticket->teknisi_id === (int) $actor->id) {
             $allowedNext[] = 'closed';
         }
         if (! in_array($to, $allowedNext, true)) {
@@ -245,6 +268,11 @@ class TicketService
         }
 
         return DB::transaction(function () use ($actor, $ticket, $to, $data, $photo) {
+            $current = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            if ($current->status_tiket !== $ticket->status_tiket || $current->teknisi_id !== $ticket->teknisi_id) {
+                throw new TicketActionException('Tiket sudah berubah. Muat ulang halaman sebelum mencoba lagi.');
+            }
+
             $from = $ticket->status_tiket;
             $fotoAkhir = $this->storePhoto($photo, $data['foto_akhir_path'] ?? null, 'tickets/akhir');
             $ticket->status_tiket = $to;
@@ -265,7 +293,22 @@ class TicketService
                 default => null,
             };
 
-            $ticket->save();
+            $updated = Ticket::query()->whereKey($ticket->id)
+                ->where('status_tiket', $from)
+                ->where('teknisi_id', $ticket->teknisi_id)
+                ->update($ticket->getDirty());
+
+            if ($updated !== 1) {
+                if ($photo && $fotoAkhir) {
+                    Storage::disk('public')->delete($fotoAkhir);
+                }
+
+                throw new TicketActionException('Tiket sudah berubah. Muat ulang halaman sebelum mencoba lagi.');
+            }
+
+            if (in_array($to, ['pending', 'closed'], true)) {
+                $this->cancelPendingHandovers($ticket);
+            }
 
             if ($to === 'closed' && $ticket->aset && ! $this->activeTicketFor($ticket->aset, $ticket->id)) {
                 $ticket->aset->forceFill([
@@ -295,8 +338,12 @@ class TicketService
             throw new TicketActionException('Hanya teknisi pemegang tiket yang boleh melakukan handover.');
         }
 
-        if ($ticket->status_tiket !== 'on_progress') {
-            throw new TicketActionException('Handover hanya untuk tiket berstatus on_progress.');
+        if (! in_array($ticket->status_tiket, ['open', 'on_progress'], true)) {
+            throw new TicketActionException('Handover hanya untuk tiket berstatus open atau on_progress.');
+        }
+
+        if ($keTeknisiId === $actor->id) {
+            throw new TicketActionException('Tidak bisa handover ke diri sendiri.');
         }
 
         $target = User::query()
@@ -310,11 +357,20 @@ class TicketService
             throw new TicketActionException('Teknisi tujuan harus TKA aktif di unit aset yang sama.');
         }
 
-        if (TicketHandover::query()->where('ticket_id', $ticket->id)->where('status_handover', 'menunggu_terima')->exists()) {
-            throw new TicketActionException('Sudah ada handover yang menunggu diterima pada tiket ini.');
-        }
-
         return DB::transaction(function () use ($actor, $ticket, $target, $progres) {
+            $ticket = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            if ((int) $ticket->teknisi_id !== $actor->id || ! in_array($ticket->status_tiket, ['open', 'on_progress'], true)) {
+                throw new TicketActionException('Tiket sudah berubah dan tidak dapat diserahterimakan.');
+            }
+
+            $ticket->handovers()->where('status_handover', 'menunggu_terima')
+                ->where('dari_teknisi_id', '!=', $ticket->teknisi_id)
+                ->update(['status_handover' => 'dibatalkan']);
+
+            if (TicketHandover::query()->where('ticket_id', $ticket->id)->where('status_handover', 'menunggu_terima')->exists()) {
+                throw new TicketActionException('Sudah ada handover yang menunggu diterima pada tiket ini.');
+            }
+
             $handover = TicketHandover::query()->create([
                 'ticket_id' => $ticket->id,
                 'dari_teknisi_id' => $actor->id,
@@ -335,22 +391,37 @@ class TicketService
 
     public function acceptLatestHandover(User $actor, Ticket $ticket): void
     {
-        $handover = TicketHandover::query()
-            ->where('ticket_id', $ticket->id)
-            ->where('ke_teknisi_id', $actor->id)
-            ->where('status_handover', 'menunggu_terima')
-            ->latest('id')
-            ->first();
+        DB::transaction(function () use ($actor, $ticket) {
+            $ticket = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            $handover = TicketHandover::query()
+                ->where('ticket_id', $ticket->id)
+                ->where('ke_teknisi_id', $actor->id)
+                ->where('status_handover', 'menunggu_terima')
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
 
-        if (! $handover) {
-            throw new TicketActionException('Tidak ada handover yang menunggu Anda terima.');
-        }
+            if (! $handover) {
+                throw new TicketActionException('Tidak ada handover yang menunggu Anda terima.');
+            }
 
-        DB::transaction(function () use ($actor, $ticket, $handover) {
+            if (! $actor->is_active || $actor->role !== 'tka'
+                || (int) $actor->unit_kerja_id !== $this->ticketUnitId($ticket)
+                || ! in_array($ticket->status_tiket, ['open', 'on_progress'], true)
+                || (int) $ticket->teknisi_id !== (int) $handover->dari_teknisi_id) {
+                throw new TicketActionException('Handover tidak berlaku karena status tiket atau teknisi telah berubah.');
+            }
+
             $handover->forceFill(['status_handover' => 'diterima'])->save();
             $ticket->forceFill(['teknisi_id' => $actor->id])->save();
             $this->log($ticket, $actor, $ticket->status_tiket, $ticket->status_tiket, 'Serah terima diterima, tiket kini dipegang '.$actor->nama_lengkap.'.');
         });
+    }
+
+    private function cancelPendingHandovers(Ticket $ticket): void
+    {
+        $ticket->handovers()->where('status_handover', 'menunggu_terima')
+            ->update(['status_handover' => 'dibatalkan']);
     }
 
     public function log(Ticket $ticket, User $user, ?string $before, ?string $after, string $note, ?string $photo = null): TicketLog
@@ -367,17 +438,7 @@ class TicketService
 
     public function nextNomorTiket(): string
     {
-        $prefix = 'TKT-'.now()->format('Ymd').'-';
-
-        $last = Ticket::query()
-            ->where('nomor_tiket', 'like', $prefix.'%')
-            ->lockForUpdate()
-            ->orderByDesc('nomor_tiket')
-            ->value('nomor_tiket');
-
-        $sequence = $last ? ((int) substr($last, -4)) + 1 : 1;
-
-        return $prefix.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+        return app(DailyNumberService::class)->next('TKT');
     }
 
     private function storePhoto(?UploadedFile $file, ?string $existingPath, string $folder): ?string

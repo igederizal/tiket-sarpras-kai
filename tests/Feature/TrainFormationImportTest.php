@@ -10,6 +10,7 @@ use App\Models\Ticket;
 use App\Models\UnitKerja;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -182,6 +183,7 @@ class TrainFormationImportTest extends TestCase
                 ->assertSee('name="nomor_sarana"', false);
 
             $this->actingAs($technician)->post('/tiket', [
+                'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
                 'kereta_api_id' => $train->id,
                 'nomor_sarana' => $asset->kode_sarpras,
                 'judul_keluhan' => 'Temuan pada sarana formasi',
@@ -245,6 +247,7 @@ class TrainFormationImportTest extends TestCase
         $technician = $this->technician($unit);
 
         $this->actingAs($technician)->post('/tiket', [
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'sarana_manual' => '1',
             'nomor_sarana' => 'K1 XL 0 99 99',
             'judul_keluhan' => 'Sarana tidak terdaftar',

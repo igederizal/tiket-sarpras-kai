@@ -49,6 +49,7 @@ class FormasiKeretaController extends Controller
         }
 
         DB::transaction(function () use ($keretaApi, $assets, $data, $user, $manageableAssetIds): void {
+            KeretaApi::query()->whereKey($keretaApi->id)->lockForUpdate()->firstOrFail();
             $current = $keretaApi->formasi()->whereNull('berlaku_sampai')->get()
                 ->filter(fn ($formation) => $manageableAssetIds === null || in_array((int) $formation->aset_sarpras_id, $manageableAssetIds, true))
                 ->keyBy('aset_sarpras_id');

@@ -45,29 +45,29 @@
         data-categories='@json($readinessKategori)'
         data-circuits='@json($readinessRangkaian)'
         data-trend='@json($trend)'
-        class="grid gap-5 lg:grid-cols-2"
+        class="grid grid-cols-1 gap-5 lg:grid-cols-2"
     >
         <section class="kai-card p-5 lg:col-span-2">
             <h2 class="kai-section-title text-base">Kesiapan Operasi per Kategori</h2>
             <p class="mt-0.5 mb-3 text-xs text-kai-muted">Komposisi aset siap operasi, perlu perbaikan, dan afkir.</p>
-            <div class="h-64"><canvas id="chart-kategori"></canvas></div>
+            <div class="h-64"><canvas id="chart-kategori" class="max-w-full"></canvas></div>
         </section>
 
         <section class="kai-card p-5">
             <h2 class="kai-section-title text-base">Kesiapan per Rangkaian</h2>
             <p class="mt-0.5 mb-3 text-xs text-kai-muted">Persentase aset bagus pada tiap kode rangkaian.</p>
-            <div class="h-64"><canvas id="chart-rangkaian"></canvas></div>
+            <div class="h-64"><canvas id="chart-rangkaian" class="max-w-full"></canvas></div>
         </section>
 
         <section class="kai-card p-5">
             <h2 class="kai-section-title text-base">Tren Tiket 6 Bulan Terakhir</h2>
             <p class="mt-0.5 mb-3 text-xs text-kai-muted">Perbandingan tiket masuk vs tiket terselesaikan (closed).</p>
-            <div class="h-64"><canvas id="chart-trend"></canvas></div>
+            <div class="h-64"><canvas id="chart-trend" class="max-w-full"></canvas></div>
         </section>
     </div>
 
     {{-- MTTR & Breakdown --}}
-    <div class="grid gap-5 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <section class="kai-card p-5">
             <h2 class="kai-section-title text-base">Waktu Pemulihan (MTTR)</h2>
             <p class="mt-0.5 text-xs text-kai-muted">Rata-rata waktu penyelesaian sejak teknisi mulai kerja.</p>
@@ -81,7 +81,7 @@
 
         <section class="kai-card p-5 lg:col-span-2">
             <h2 class="kai-section-title text-base mb-3">Top 10 aset paling sering bermasalah</h2>
-            <div class="kai-table-wrap">
+            <div class="kai-table-wrap overflow-x-auto" tabindex="0" role="region" aria-label="Tabel aset paling sering bermasalah">
                 <table class="kai-table">
                     <thead>
                         <tr>
@@ -119,7 +119,7 @@
             </div>
             <span class="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">{{ $pendingCount }} tiket</span>
         </header>
-        <div class="kai-table-wrap !border-0 !rounded-none !shadow-none">
+        <div class="kai-table-wrap overflow-x-auto !border-0 !rounded-none !shadow-none" tabindex="0" role="region" aria-label="Tabel tiket pending">
             <table class="kai-table">
                 <thead>
                     <tr>

@@ -19,6 +19,7 @@
         <button type="button" x-on:click="stop" class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold">Berhenti</button>
     </div>
 
+    @if (auth()->user()->role === 'kupt')
     <div class="kai-card p-4">
         <label class="mb-1 block text-sm font-semibold" for="manual">Input kode sarpras manual</label>
         <form method="GET" action="{{ route('aset.index') }}" class="flex gap-2">
@@ -26,6 +27,7 @@
             <button class="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">Cari</button>
         </form>
     </div>
+    @endif
 
     
 </div>

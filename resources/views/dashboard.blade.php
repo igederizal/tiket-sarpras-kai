@@ -5,6 +5,7 @@
 @section('content')
 <div
     class="space-y-6"
+    @if ($user->role !== 'dc')
     x-data="{
         tickets: @js($tickets),
         url: @js(route('dashboard.active-tickets')),
@@ -19,6 +20,7 @@
         init() { this.timer = setInterval(() => this.refresh(), 60000); },
         destroy() { clearInterval(this.timer); },
     }"
+    @endif
 >
     <section class="kai-hero px-6 py-8 sm:px-8 sm:py-10">
         <div class="relative z-[1] flex flex-wrap items-center justify-between gap-6">
@@ -35,15 +37,16 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
-                @if ($user->role === 'tka')
+                @if (in_array($user->role, ['tka', 'kupt'], true))
                     <a href="{{ route('tickets.create') }}" class="kai-btn kai-btn-primary shadow-lg shadow-orange-950/20">Buat Laporan</a>
-                    <a href="{{ route('inspeksi.create') }}" class="kai-btn border border-white/25 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20">Inspeksi Harian</a>
                 @endif
+                <a href="{{ route('daily-checks.index') }}" class="kai-btn border border-white/25 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20">{{ $user->role === 'tka' ? 'Lihat Pemeriksaan Harian' : 'Pemeriksaan Harian' }}</a>
                 <a href="{{ route('scan.index') }}" class="kai-btn border border-white/25 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20">Scan QR Aset</a>
             </div>
         </div>
     </section>
 
+    @if ($user->role !== 'dc')
     <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
         @foreach ([
             ['label' => 'Open', 'value' => $statusCounts['open'], 'filter' => 'open', 'tone' => 'text-sky-700'],
@@ -57,12 +60,13 @@
             </a>
         @endforeach
     </div>
+    @endif
 
     @if ($dailyCheck)
         <section class="kai-card p-5">
             <h2 class="text-sm font-bold uppercase tracking-wide text-slate-600">Progres Daily Check Hari Ini</h2>
             <p class="mt-2 text-sm text-slate-700">
-                Rangkaian selesai: <strong>{{ $dailyCheck['rangkaian'] }}</strong>
+                Rangkaian diperiksa: <strong>{{ $dailyCheck['rangkaian'] }}</strong>
                 · Sarana baik: <strong>{{ $dailyCheck['baik'] }}</strong>
                 · Temuan: <strong>{{ $dailyCheck['temuan'] }}</strong>
             </p>
@@ -73,7 +77,7 @@
         <section class="kai-card p-5">
             <h2 class="text-sm font-bold uppercase tracking-wide text-slate-600">Ringkasan Temuan Hari Ini</h2>
             <p class="mt-2 text-sm text-slate-700">
-                Temuan: <strong>{{ $dailyFindingCount }}</strong> · Tiket terbentuk: <strong>{{ $dailyTicketCount }}</strong>
+                Sarana dengan temuan: <strong>{{ $dailyFindingCount }}</strong>
             </p>
         </section>
     @endif

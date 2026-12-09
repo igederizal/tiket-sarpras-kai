@@ -12,6 +12,7 @@ use App\Models\UnitKerja;
 use App\Models\User;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -75,6 +76,7 @@ class ManagementFeaturesTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Rem blong',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Rem tidak pakem.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'critical',
@@ -100,6 +102,7 @@ class ManagementFeaturesTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Temuan untuk ekspor',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Deskripsi.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'medium',
@@ -129,6 +132,7 @@ class ManagementFeaturesTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Temuan critical',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Deskripsi.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'critical',
@@ -157,6 +161,7 @@ class ManagementFeaturesTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'AC tidak dingin',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Suhu kabin naik.',
             'lokasi_temuan' => 'Depo',
             'komponen' => 'AC',
@@ -191,6 +196,7 @@ class ManagementFeaturesTest extends TestCase
         $this->actingAs($tka)->post('/tiket', [
             'aset_id' => $asset->kode_sarpras,
             'judul_keluhan' => 'Kebakaran kompresor',
+            'foto_awal' => UploadedFile::fake()->image('awal.jpg'),
             'deskripsi_temuan' => 'Asap keluar dari kompresor.',
             'lokasi_temuan' => 'Depo',
             'urgensi' => 'critical',
